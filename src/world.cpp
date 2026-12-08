@@ -1,4 +1,4 @@
-#include "terrain.hpp"
+#include "world.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -17,18 +17,6 @@ constexpr float kStart = 8.3f;
 constexpr float kTarget = 0.5f;
 
 }  // namespace
-
-TerrainGrid::TerrainGrid(std::string name, int tile_width, int tile_height,
-                         std::vector<std::vector<float>> data, int start_x,
-                         int start_y, int target_x, int target_y)
-    : name(std::move(name)),
-      tile_width(tile_width),
-      tile_height(tile_height),
-      data(std::move(data)),
-      _start_x(start_x),
-      _start_y(start_y),
-      _target_x(target_x),
-      _target_y(target_y) {}
 
 TerrainGrid* TerrainGridFactory::createTerrain(const std::string& file_name,
                                                std::stringstream& error_msg) {
@@ -122,4 +110,46 @@ TerrainGrid* TerrainGridFactory::createTerrain(const std::string& file_name,
   }
   return new TerrainGrid(name, width, height, std::move(data), start_x, start_y,
                          target_x, target_y);
+}
+
+BattleUnit* BattleUnitFactory::createUnit(TerrainGrid* terrain,
+                                          std::stringstream& error_msg) {
+  if (terrain == nullptr) {
+    error_msg << "cannot create a unit without terrain";
+    return nullptr;
+  }
+  return new BattleUnit(terrain->start_x(), terrain->start_y(),
+                        terrain->target_x(), terrain->target_y());
+}
+
+World::World(const std::string& file_name, std::stringstream& error_msg) {
+  _terrain = TerrainGridFactory::createTerrain(file_name, error_msg);
+  if (_terrain == nullptr) {
+    return;
+  }
+
+  BattleUnit* unit = BattleUnitFactory::createUnit(_terrain, error_msg);
+  if (unit == nullptr) {
+    delete _terrain;
+    _terrain = nullptr;
+    return;
+  }
+
+  units.emplace(1, *unit);
+  delete unit;
+  _valid = true;
+}
+
+World::~World() {
+  delete _terrain;
+}
+
+World* WorldFactory::createWorld(const std::string& file_name,
+                                 std::stringstream& error_msg) {
+  World* world = new World(file_name, error_msg);
+  if (!world->valid()) {
+    delete world;
+    return nullptr;
+  }
+  return world;
 }

@@ -4,7 +4,7 @@
 #include <sstream>
 #include <string>
 
-#include "terrain.hpp"
+#include "world.hpp"
 
 struct Options {
   std::string input_file;
@@ -52,7 +52,6 @@ Options parse_args(int argc, char* argv[]) {
   return {input_file, output_file};
 }
 
-
 int main(int argc, char* argv[]) {
   Options opts = parse_args(argc, argv);
   if (opts.input_file.empty()) {
@@ -62,20 +61,19 @@ int main(int argc, char* argv[]) {
   }
 
   std::stringstream error;
-  TerrainGrid* terrain =
-      TerrainGridFactory::createTerrain(opts.input_file, error);
-  if (terrain == nullptr) {
-    std::cerr << "failed to load '" << opts.input_file
-              << "': " << error.str() << '\n';
+  World* world = WorldFactory::createWorld(opts.input_file, error);
+  if (world == nullptr) {
+    std::cerr << "failed to load '" << opts.input_file << "': " << error.str()
+              << '\n';
     return EXIT_FAILURE;
   }
 
-  std::cout << "loaded " << terrain->name << " (" << terrain->tile_width
-            << "x" << terrain->tile_height << ") start=("
-            << terrain->start_x() << "," << terrain->start_y()
-            << ") target=(" << terrain->target_x() << ","
-            << terrain->target_y() << ")\n";
+  TerrainGrid* terrain = world->terrain();
+  std::cout << "loaded " << terrain->name << " (" << terrain->tile_width << "x"
+            << terrain->tile_height << ") start=(" << terrain->start_x() << ","
+            << terrain->start_y() << ") target=(" << terrain->target_x() << ","
+            << terrain->target_y() << ") units=" << world->units.size() << '\n';
 
-  delete terrain;
+  delete world;
   return EXIT_SUCCESS;
 }
