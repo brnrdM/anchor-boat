@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <fstream>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -60,12 +61,8 @@ TerrainGrid* TerrainGridFactory::createTerrain(const std::string& file_name,
 
   const int width = static_cast<int>(side);
   const int height = width;
-  int starts = 0;
-  int targets = 0;
-  int start_x = -1;
-  int start_y = -1;
-  int target_x = -1;
-  int target_y = -1;
+  std::vector<std::pair<int, int>> starts;
+  std::vector<std::pair<int, int>> targets;
 
   std::vector<std::vector<float>> data;
   data.reserve(side);
@@ -81,13 +78,9 @@ TerrainGrid* TerrainGridFactory::createTerrain(const std::string& file_name,
       }
       const float value = tile.get<float>();
       if (value == kStart) {
-        ++starts;
-        start_x = x;
-        start_y = y;
+        starts.emplace_back(x, y);
       } else if (value == kTarget) {
-        ++targets;
-        target_x = x;
-        target_y = y;
+        targets.emplace_back(x, y);
       } else if (value != kGround && value != kElevated) {
         return fail("invalid tile at " + std::to_string(x) + "," +
                     std::to_string(y));
@@ -97,29 +90,51 @@ TerrainGrid* TerrainGridFactory::createTerrain(const std::string& file_name,
     data.push_back(std::move(row));
   }
 
-  if (starts != 1) {
-    return fail("map must contain exactly one start tile");
+  if (starts.empty()) {
+    return fail("map must contain at least one start tile");
   }
-  if (targets != 1) {
-    return fail("map must contain exactly one target tile");
+  if (targets.empty()) {
+    return fail("map must contain at least one target tile");
+  }
+  if (targets.size() != 1 && targets.size() != starts.size()) {
+    return fail("map needs one common target or one target per start");
   }
 
   std::string name;
   if (layer.contains("name") && layer["name"].is_string()) {
     name = layer["name"].get<std::string>();
   }
-  return new TerrainGrid(name, width, height, std::move(data), start_x, start_y,
-                         target_x, target_y);
+  return new TerrainGrid(name, width, height, std::move(data),
+                         std::move(starts), std::move(targets));
 }
 
-BattleUnit* BattleUnitFactory::createUnit(TerrainGrid* terrain,
-                                          std::stringstream& error_msg) {
+bool BattleUnitFactory::createUnits(TerrainGrid* terrain,
+                                    std::map<int, BattleUnit>& units,
+                                    std::stringstream& error_msg) {
   if (terrain == nullptr) {
-    error_msg << "cannot create a unit without terrain";
-    return nullptr;
+    error_msg << "cannot create units without terrain";
+    return false;
   }
-  return new BattleUnit(terrain->start_x(), terrain->start_y(),
-                        terrain->target_x(), terrain->target_y());
+
+  const auto& starts = terrain->starts();
+  const auto& targets = terrain->targets();
+  if (starts.empty() || targets.empty()) {
+    error_msg << "terrain has no start or target tiles";
+    return false;
+  }
+  if (targets.size() != 1 && targets.size() != starts.size()) {
+    error_msg << "map needs one common target or one target per unit";
+    return false;
+  }
+
+  for (std::size_t i = 0; i < starts.size(); ++i) {
+    const std::pair<int, int>& target =
+        targets.size() == 1 ? targets.front() : targets[i];
+    const int id = static_cast<int>(i) + 1;
+    units.insert_or_assign(id, BattleUnit(starts[i].first, starts[i].second,
+                                          target.first, target.second));
+  }
+  return true;
 }
 
 World::World(const std::string& file_name, std::stringstream& error_msg) {
@@ -128,15 +143,12 @@ World::World(const std::string& file_name, std::stringstream& error_msg) {
     return;
   }
 
-  BattleUnit* unit = BattleUnitFactory::createUnit(_terrain, error_msg);
-  if (unit == nullptr) {
+  if (!BattleUnitFactory::createUnits(_terrain, units, error_msg)) {
     delete _terrain;
     _terrain = nullptr;
     return;
   }
 
-  units.emplace(1, *unit);
-  delete unit;
   _valid = true;
 }
 
@@ -149,18 +161,103 @@ void World::poll(std::vector<int>& finished_unit_ids) {
     return;
   }
 
+  // Search phase: one A* iteration per searching unit.
   for (auto& [id, unit] : units) {
     const BattleUnit::State before = unit.state();
-    if (before == BattleUnit::State::Finished ||
-        before == BattleUnit::State::Failed) {
+    if (before != BattleUnit::State::Ready &&
+        before != BattleUnit::State::Searching) {
       continue;
     }
 
     unit.step_algorithm(*_terrain);
     const BattleUnit::State after = unit.state();
-    if (after != before && (after == BattleUnit::State::Finished ||
-                            after == BattleUnit::State::Failed)) {
+    if (after == BattleUnit::State::Finished ||
+        after == BattleUnit::State::Failed) {
       finished_unit_ids.push_back(id);
+    }
+  }
+
+  // Movement phase: each moving unit proposes its next tile.
+  std::map<int, std::pair<int, int>> next_tile;
+  std::set<int> active;
+  for (const auto& [id, unit] : units) {
+    if (unit.state() == BattleUnit::State::Moving) {
+      active.insert(id);
+      next_tile.emplace(id, unit.next_position());
+    }
+  }
+
+  // Resolve collisions before committing any move, keeping lower IDs first.
+  while (!active.empty()) {
+    bool changed = false;
+
+    std::map<std::pair<int, int>, int> destination_owner;
+    for (const int id : active) {
+      const auto [it, inserted] =
+          destination_owner.emplace(next_tile.at(id), id);
+      if (!inserted && id < it->second) {
+        it->second = id;
+      }
+    }
+
+    std::set<int> survivors;
+    for (const auto& [destination, id] : destination_owner) {
+      survivors.insert(id);
+    }
+    if (survivors.size() != active.size()) {
+      active = std::move(survivors);
+      changed = true;
+    }
+
+    std::set<std::pair<int, int>> stationary;
+    for (const auto& [id, unit] : units) {
+      if (active.find(id) == active.end()) {
+        stationary.insert(unit.position());
+      }
+    }
+
+    std::set<int> movable;
+    for (const int id : active) {
+      if (stationary.find(next_tile.at(id)) == stationary.end()) {
+        movable.insert(id);
+      }
+    }
+    if (movable.size() != active.size()) {
+      active = std::move(movable);
+      changed = true;
+    }
+
+    if (!changed) {
+      break;
+    }
+  }
+
+  const bool moved = !active.empty();
+  for (const int id : active) {
+    auto unit = units.find(id);
+    unit->second.advance();
+    if (unit->second.state() == BattleUnit::State::Finished) {
+      finished_unit_ids.push_back(id);
+    }
+  }
+
+  bool search_pending = false;
+  bool moving_pending = false;
+  for (const auto& [id, unit] : units) {
+    search_pending = search_pending ||
+                     unit.state() == BattleUnit::State::Ready ||
+                     unit.state() == BattleUnit::State::Searching;
+    moving_pending =
+        moving_pending || unit.state() == BattleUnit::State::Moving;
+  }
+
+  // No searching and no movement means the remaining movers can never progress.
+  if (!search_pending && moving_pending && !moved) {
+    for (auto& [id, unit] : units) {
+      if (unit.state() == BattleUnit::State::Moving) {
+        unit.fail();
+        finished_unit_ids.push_back(id);
+      }
     }
   }
 }

@@ -115,9 +115,14 @@ Add example usage to README.md
 
 I've added doxygen comments. I want to review the files then clean them up to follow YAGNI Software Engineering principles.
 
-### 6 - Expanding to multiple units
 
-Extend your algorithm to handle multiple units moving simultaneously.
+### 6 - Unit Tests
+
+Add more unit-tests to tests/ for build/anchor-boat that will test the edge cases: 31x31 grid, 64x64 grid, 32x32 grid with no elevation, can you think of more edge cases we should tests?
+
+### 7 - Expanding to multiple units
+
+Evaluate how to support multiple units using the World object as a 'mediator' for the different units. Extend your algorithm to handle multiple units moving simultaneously.
 - Units may move towards a common target position or individual distinct target
 positions.
 - At any given time, each ground terrain can only be occupied by at most one unit.

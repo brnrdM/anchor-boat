@@ -11,13 +11,15 @@
 class BattleUnitFactory {
  public:
   /**
-   * @brief Create a unit from the terrain markers.
+   * @brief Create one unit per start, pairing targets.
    * @param terrain Source terrain; must not be null.
+   * @param units Receives units keyed by ID starting at 1.
    * @param error_msg Receives an error message on failure.
-   * @return New unit, or nullptr on error.
+   * @return True on success.
    */
-  static BattleUnit* createUnit(TerrainGrid* terrain,
-                                std::stringstream& error_msg);
+  static bool createUnits(TerrainGrid* terrain,
+                          std::map<int, BattleUnit>& units,
+                          std::stringstream& error_msg);
 };
 
 class TerrainGridFactory {
@@ -35,7 +37,7 @@ class TerrainGridFactory {
 class World {
  public:
   /**
-   * @brief Load terrain and create unit 1.
+   * @brief Load terrain and create one unit per start.
    * @param file_name Input JSON path.
    * @param error_msg Receives an error message on failure.
    */
@@ -56,7 +58,7 @@ class World {
   TerrainGrid* terrain() const { return _terrain; }
 
   /**
-   * @brief Advance every active unit one A* iteration.
+   * @brief Advance one simulation tick for all units.
    * @param finished_unit_ids Receives IDs that reached Finished or Failed.
    */
   void poll(std::vector<int>& finished_unit_ids);

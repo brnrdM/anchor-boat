@@ -4,7 +4,6 @@
 #include <utility>
 #include <vector>
 
-// Loaded RiskyLab tilemap. A tile is walkable unless it is elevated terrain.
 class TerrainGrid {
  public:
   // Minimum map size, in tiles.
@@ -17,27 +16,29 @@ class TerrainGrid {
    * @param tile_width Width in tiles.
    * @param tile_height Height in tiles.
    * @param data Tile values, indexed [y][x].
-   * @param start_x Start column.
-   * @param start_y Start row.
-   * @param target_x Target column.
-   * @param target_y Target row.
+   * @param starts Unit start positions.
+   * @param targets One common target, or one target per start.
    */
   TerrainGrid(std::string name, int tile_width, int tile_height,
-              std::vector<std::vector<float>> data, int start_x, int start_y,
-              int target_x, int target_y)
+              std::vector<std::vector<float>> data,
+              std::vector<std::pair<int, int>> starts,
+              std::vector<std::pair<int, int>> targets)
       : name(std::move(name)),
         tile_width(tile_width),
         tile_height(tile_height),
         data(std::move(data)),
-        _start_x(start_x),
-        _start_y(start_y),
-        _target_x(target_x),
-        _target_y(target_y) {}
+        _starts(std::move(starts)),
+        _targets(std::move(targets)) {}
 
-  int start_x() const { return _start_x; }
-  int start_y() const { return _start_y; }
-  int target_x() const { return _target_x; }
-  int target_y() const { return _target_y; }
+  /**
+   * @brief Unit start positions. @return Start list.
+   */
+  const std::vector<std::pair<int, int>>& starts() const { return _starts; }
+
+  /**
+   * @brief Unit target positions. @return Target list.
+   */
+  const std::vector<std::pair<int, int>>& targets() const { return _targets; }
 
   std::string name;
   const int tile_width;
@@ -45,8 +46,6 @@ class TerrainGrid {
   std::vector<std::vector<float>> data;
 
  private:
-  int _start_x;
-  int _start_y;
-  int _target_x;
-  int _target_y;
+  std::vector<std::pair<int, int>> _starts;
+  std::vector<std::pair<int, int>> _targets;
 };

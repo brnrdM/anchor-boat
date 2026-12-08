@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <queue>
 #include <utility>
 #include <vector>
@@ -9,7 +10,7 @@ class TerrainGrid;
 // A battle unit spawned on the terrain start tile, heading for its target.
 class BattleUnit {
  public:
-  enum class State { Ready, Searching, Finished, Failed };
+  enum class State { Ready, Searching, Moving, Finished, Failed };
 
   /**
    * @brief Create a unit at (pos_x, pos_y) targeting (target_x, target_y).
@@ -26,6 +27,26 @@ class BattleUnit {
    * @return Current search state.
    */
   State step_algorithm(const TerrainGrid& terrain);
+
+  /**
+   * @brief Current unit position. @return (x, y).
+   */
+  std::pair<int, int> position() const { return {pos_x, pos_y}; }
+
+  /**
+   * @brief Next planned tile. @return (x, y); current tile if not moving.
+   */
+  std::pair<int, int> next_position() const;
+
+  /**
+   * @brief Commit one step along the planned path.
+   */
+  void advance();
+
+  /**
+   * @brief Mark a moving unit as failed.
+   */
+  void fail();
 
   /**
    * @brief Get the current search state. @return State enum.
@@ -74,6 +95,7 @@ class BattleUnit {
   void reconstruct_path();
 
   int _width = 0;
+  std::size_t _path_index = 0;
   std::vector<int> _g;
   std::vector<int> _parent;
   std::vector<bool> _closed;

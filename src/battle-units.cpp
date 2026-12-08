@@ -18,7 +18,8 @@ BattleUnit::BattleUnit(int pos_x, int pos_y, int target_x, int target_y)
     : pos_x(pos_x), pos_y(pos_y), target_x(target_x), target_y(target_y) {}
 
 BattleUnit::State BattleUnit::step_algorithm(const TerrainGrid& terrain) {
-  if (_state == State::Finished || _state == State::Failed) {
+  if (_state == State::Finished || _state == State::Failed ||
+      _state == State::Moving) {
     return _state;
   }
   if (_state == State::Ready) {
@@ -46,7 +47,6 @@ BattleUnit::State BattleUnit::step_algorithm(const TerrainGrid& terrain) {
 
   if (node.x == target_x && node.y == target_y) {
     reconstruct_path();
-    _state = State::Finished;
     return _state;
   }
 
@@ -86,6 +86,7 @@ void BattleUnit::initialize_path_finding(const TerrainGrid& terrain) {
   _closed.assign(count, false);
   _open = {};
   _history.clear();
+  _path_index = 0;
 
   if (!is_walkable(terrain, pos_x, pos_y) ||
       !is_walkable(terrain, target_x, target_y)) {
@@ -125,4 +126,34 @@ void BattleUnit::reconstruct_path() {
     current = _parent[current];
   }
   std::reverse(_history.begin(), _history.end());
+
+  _path_index = 1;
+  _state = _history.size() <= 1 ? State::Finished : State::Moving;
+}
+
+std::pair<int, int> BattleUnit::next_position() const {
+  if (_state != State::Moving || _path_index >= _history.size()) {
+    return {pos_x, pos_y};
+  }
+  return _history[_path_index];
+}
+
+void BattleUnit::advance() {
+  if (_state != State::Moving || _path_index >= _history.size()) {
+    return;
+  }
+
+  pos_x = _history[_path_index].first;
+  pos_y = _history[_path_index].second;
+  ++_path_index;
+
+  if (pos_x == target_x && pos_y == target_y) {
+    _state = State::Finished;
+  }
+}
+
+void BattleUnit::fail() {
+  if (_state == State::Moving) {
+    _state = State::Failed;
+  }
 }

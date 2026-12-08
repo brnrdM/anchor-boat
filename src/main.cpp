@@ -73,10 +73,17 @@ int main(int argc, char* argv[]) {
   }
 
   TerrainGrid* terrain = world->terrain();
+  const auto& starts = terrain->starts();
+  const auto& targets = terrain->targets();
   std::cout << "loaded " << terrain->name << " (" << terrain->tile_width << "x"
-            << terrain->tile_height << ") start=(" << terrain->start_x() << ","
-            << terrain->start_y() << ") target=(" << terrain->target_x() << ","
-            << terrain->target_y() << ") units=" << world->units.size() << '\n';
+            << terrain->tile_height << ") starts=" << starts.size()
+            << " targets=" << targets.size()
+            << " units=" << world->units.size();
+  if (targets.size() == 1) {
+    std::cout << " target=(" << targets.front().first << ','
+              << targets.front().second << ')';
+  }
+  std::cout << '\n';
 
   std::vector<int> finished_unit_ids;
   while (finished_unit_ids.size() < world->units.size()) {
