@@ -1,3 +1,5 @@
+# Potential Algorithms
+
 BFS and DFS
 
 Breadth-First Search explores all cells at distance 1, then distance 2, and so on. It uses a queue (FIFO) and guarantees the shortest path on an unweighted grid because it visits closer cells first.
@@ -23,3 +25,44 @@ With an admissible heuristic (one that never overestimates), A* is guaranteed to
 A* typically explores far fewer cells than Dijkstra or BFS because the heuristic guides it toward the goal. This makes it the go-to algorithm for game AI and robotics.
 
 From: https://livephysics.com/tools/pathfinding-visualizer/
+
+# A* Search Algorithm
+
+1.  Initialize the open list
+2.  Initialize the closed list
+    put the starting node on the open 
+    list (you can leave its f at zero)
+3.  while the open list is not empty
+    a) find the node with the least f on 
+       the open list, call it "q"
+    b) pop q off the open list
+
+    c) generate q's 4 successors and set their 
+       parents to q. (4 because movement allowed is only up/down, left/right)
+
+    d) for each successor
+        i) if successor is the goal, stop search
+
+        ii) else, compute both g and h for successor
+          successor.g = q.g + distance between 
+                              successor and q
+          successor.h = distance from goal to 
+          successor (This can be done using many 
+          ways, we will discuss three heuristics- 
+          Manhattan, Diagonal and Euclidean 
+          Heuristics)
+
+          successor.f = successor.g + successor.h
+        iii) if a node with the same position as 
+            successor is in the OPEN list which has a 
+           lower f than successor, skip this successor
+        iV) if a node with the same position as 
+            successor  is in the CLOSED list which has
+            a lower f than successor, skip this successor
+            otherwise, add  the node to the open list
+     end (for loop)
+
+    e) push q on the closed list
+    end (while loop)
+
+From: https://www.geeksforgeeks.org/dsa/a-search-algorithm/

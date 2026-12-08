@@ -12,5 +12,5 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(json)
 
-add_executable(anchor-boat src/main.cpp src/world.cpp)
+add_executable(anchor-boat src/main.cpp src/world.cpp src/battle-units.cpp)
 target_link_libraries(anchor-boat PRIVATE nlohmann_json::nlohmann_json)

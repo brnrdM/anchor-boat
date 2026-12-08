@@ -1,8 +1,12 @@
 #include <getopt.h>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "world.hpp"
 
@@ -73,6 +77,54 @@ int main(int argc, char* argv[]) {
             << terrain->tile_height << ") start=(" << terrain->start_x() << ","
             << terrain->start_y() << ") target=(" << terrain->target_x() << ","
             << terrain->target_y() << ") units=" << world->units.size() << '\n';
+
+  std::vector<int> finished_unit_ids;
+  while (finished_unit_ids.size() < world->units.size()) {
+    world->poll(finished_unit_ids);
+  }
+
+  nlohmann::json output;
+  output["units"] = nlohmann::json::array();
+
+  for (const int id : finished_unit_ids) {
+    const auto found = world->units.find(id);
+    if (found == world->units.end()) {
+      continue;
+    }
+
+    const BattleUnit& unit = found->second;
+    const bool failed = unit.state() == BattleUnit::State::Failed;
+
+    std::cout << "unit " << id << ':';
+    nlohmann::json entry;
+    entry["id"] = id;
+    entry["state"] = failed ? "failed" : "finished";
+    entry["path"] = nlohmann::json::array();
+
+    if (failed) {
+      std::cout << " no path\n";
+    } else {
+      for (const auto& [x, y] : unit.history()) {
+        std::cout << " (" << x << ',' << y << ')';
+        entry["path"].push_back({x, y});
+      }
+      std::cout << '\n';
+    }
+    output["units"].push_back(entry);
+  }
+
+  std::ofstream output_file(opts.output_file);
+  if (!output_file) {
+    std::cerr << "cannot write '" << opts.output_file << "'\n";
+    delete world;
+    return EXIT_FAILURE;
+  }
+  output_file << output.dump(2) << '\n';
+  if (!output_file) {
+    std::cerr << "failed to write '" << opts.output_file << "'\n";
+    delete world;
+    return EXIT_FAILURE;
+  }
 
   delete world;
   return EXIT_SUCCESS;

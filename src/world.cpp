@@ -144,6 +144,27 @@ World::~World() {
   delete _terrain;
 }
 
+void World::poll(std::vector<int>& finished_unit_ids) {
+  if (_terrain == nullptr) {
+    return;
+  }
+
+  for (auto& [id, unit] : units) {
+    const BattleUnit::State before = unit.state();
+    if (before == BattleUnit::State::Finished ||
+        before == BattleUnit::State::Failed) {
+      continue;
+    }
+
+    unit.step_algorithm(*_terrain);
+    const BattleUnit::State after = unit.state();
+    if (after != before && (after == BattleUnit::State::Finished ||
+                            after == BattleUnit::State::Failed)) {
+      finished_unit_ids.push_back(id);
+    }
+  }
+}
+
 World* WorldFactory::createWorld(const std::string& file_name,
                                  std::stringstream& error_msg) {
   World* world = new World(file_name, error_msg);

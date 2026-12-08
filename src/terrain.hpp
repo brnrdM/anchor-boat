@@ -11,6 +11,17 @@ class TerrainGrid {
   static constexpr int tile_min_width = 32;
   static constexpr int tile_min_height = 32;
 
+  /**
+   * @brief Create a terrain grid.
+   * @param name Map name.
+   * @param tile_width Width in tiles.
+   * @param tile_height Height in tiles.
+   * @param data Tile values, indexed [y][x].
+   * @param start_x Start column.
+   * @param start_y Start row.
+   * @param target_x Target column.
+   * @param target_y Target row.
+   */
   TerrainGrid(std::string name, int tile_width, int tile_height,
               std::vector<std::vector<float>> data, int start_x, int start_y,
               int target_x, int target_y)
