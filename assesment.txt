@@ -1,0 +1,86 @@
+Software Candidate Assessment
+Take-home Software Project
+
+Objective
+Design and implement a path-finding algorithm for battle units in a Real-Time Strategy
+(RTS) game. This project will test your ability to write clean, maintainable, and efficient
+code.
+
+Input to Algorithm
+1. Battlefield Map
+A map of at least 32x32 fields, where each
+field represents a position on the battlefield.
+Each position is either ground terrain, or
+elevated terrain. Battle units can only
+occupy ground terrain.
+2. Battle Unit Position
+A user-defined or randomly selected position
+for a single battle unit.
+3. Target Position
+A user-defined or randomly chosen target position for the battle unit.
+
+Your solution shall support the use of JSON formatted files compatible with the RiskyLab
+Tilemap Editor. An example JSON file is available on GitHub. JSON formatted maps can be
+imported and exported on the RiskyLab Tilemap editor, using the “File” menu.
+In the JSON file ...
+- -1 represents an un-occupied ground terrain tile
+- 3 represents elevated terrain (cannot be traversed by the battle unit)
+- 8.3 represents the battle unit starting position
+- 0.5 represents the target position
+
+v 1 . 0 2 P a g e | 2
+Output of the Algorithm
+A list of positions that a battle unit must travel from its starting position to the target
+position.
+Constraints
+- The movement of a unit on the battlefield is discrete and occurs in single steps.
+Units never occupy a position partially.
+- Units can only travel horizontally (left/right) or vertically (up/down)
+Optional Extra Taks
+Extend your algorithm to handle multiple units moving simultaneously.
+- Units may move towards a common target position or individual distinct target
+positions.
+- At any given time, each ground terrain can only be occupied by at most one unit.
+General Requirements
+- The task should take about 3-6 hours to complete
+- Implement the solution using the programming language and technologies agreed
+upon when you received this project
+- The solution must be delivered as fully working and well documented source code
+- The use of publicly available third-party libraries is permitted, but must be
+documented
+- The submission should include the results (inputs and outputs) of a few sample
+runs, ideally supporting the JSON format used by the RiskyLab Tilemap editor
+Submission Guidelines
+Please submit your project using a public git repository (e.g., GitHub, GitLab).
+Ensure that your submission includes:
+- The complete source code, such that a knowledgeable software engineer can
+build/execute it by following the included instructions
+- Documentation in a README.md file, including design decisions, project structure
+and build instructions as needed
+- Sample input/output files and screenshots showing the project in action
+
+v 1 . 0 2 P a g e | 3
+Submission Evaluation Overview
+Your submission will be evaluated based on key criteria that reflect the core aspects of
+quality and effectiveness in your project. Please consider the following areas when
+completing your assignment:
+1. Code Structure and Organization
+Clarity, modularity, and adherence to best practices in your code
+2. Code Quality and Maintainability
+Readability, consistency, and documentation practices that facilitate understanding
+and future modification
+3. Algorithm Efficiency and Accuracy
+The effectiveness of your algorithms, including their optimization and handling of
+edge cases
+4. User Interface (if applicable)
+Usability, responsiveness, and overall visual appeal of the UI
+5. Documentation
+Completeness and clarity of your documentation (example: README.md), including
+essential details such as build instructions and design decisions
+6. Completeness and Functionality
+Ensuring all requirements are met and the project operates as expected
+7. Use of Third-Party Libraries (if applicable)
+Appropriate integration and documentation of any external libraries used in your
+project
+8. Project setup
+Build system and tool integration (including tests; if applicable)

@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.24)
+project(anchor-boat LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+include(FetchContent)
+FetchContent_Declare(
+  json
+  URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+)
+FetchContent_MakeAvailable(json)
+
+add_executable(anchor-boat src/main.cpp)
+target_link_libraries(anchor-boat PRIVATE nlohmann_json::nlohmann_json)
