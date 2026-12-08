@@ -14,3 +14,14 @@ FetchContent_MakeAvailable(json)
 
 add_executable(anchor-boat src/main.cpp src/world.cpp src/battle-units.cpp)
 target_link_libraries(anchor-boat PRIVATE nlohmann_json::nlohmann_json)
+
+enable_testing()
+
+add_executable(anchor-boat-tests tests/edge-cases-test.cpp src/world.cpp
+                                src/battle-units.cpp)
+target_include_directories(anchor-boat-tests PRIVATE src)
+target_compile_definitions(
+  anchor-boat-tests PRIVATE
+  ANCHOR_BOAT_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
+target_link_libraries(anchor-boat-tests PRIVATE nlohmann_json::nlohmann_json)
+add_test(NAME anchor-boat-edge-cases COMMAND anchor-boat-tests)

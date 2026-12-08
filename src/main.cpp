@@ -1,4 +1,5 @@
 #include <getopt.h>
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -89,6 +90,7 @@ int main(int argc, char* argv[]) {
   while (finished_unit_ids.size() < world->units.size()) {
     world->poll(finished_unit_ids);
   }
+  std::sort(finished_unit_ids.begin(), finished_unit_ids.end());
 
   nlohmann::json output;
   output["units"] = nlohmann::json::array();
@@ -109,7 +111,7 @@ int main(int argc, char* argv[]) {
     entry["path"] = nlohmann::json::array();
 
     if (failed) {
-      std::cout << " no path\n";
+      std::cout << " not reached\n";
     } else {
       for (const auto& [x, y] : unit.history()) {
         std::cout << " (" << x << ',' << y << ')';
