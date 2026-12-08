@@ -1,7 +1,10 @@
 #include <getopt.h>
 #include <cstdlib>
 #include <iostream>
+#include <sstream>
 #include <string>
+
+#include "terrain.hpp"
 
 struct Options {
   std::string input_file;
@@ -52,6 +55,27 @@ Options parse_args(int argc, char* argv[]) {
 
 int main(int argc, char* argv[]) {
   Options opts = parse_args(argc, argv);
-  (void)opts;
-  return 0;
+  if (opts.input_file.empty()) {
+    std::cerr << "missing required --json <file>\n";
+    print_usage(argv[0]);
+    return EXIT_FAILURE;
+  }
+
+  std::stringstream error;
+  TerrainGrid* terrain =
+      TerrainGridFactory::createTerrain(opts.input_file, error);
+  if (terrain == nullptr) {
+    std::cerr << "failed to load '" << opts.input_file
+              << "': " << error.str() << '\n';
+    return EXIT_FAILURE;
+  }
+
+  std::cout << "loaded " << terrain->name << " (" << terrain->tile_width
+            << "x" << terrain->tile_height << ") start=("
+            << terrain->start_x() << "," << terrain->start_y()
+            << ") target=(" << terrain->target_x() << ","
+            << terrain->target_y() << ")\n";
+
+  delete terrain;
+  return EXIT_SUCCESS;
 }
