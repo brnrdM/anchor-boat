@@ -127,4 +127,3 @@ Evaluate how to support multiple units using the World object as a 'mediator' fo
 positions.
 - At any given time, each ground terrain can only be occupied by at most one unit.
 
-
