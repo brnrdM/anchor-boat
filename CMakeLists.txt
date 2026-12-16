@@ -23,8 +23,16 @@ FetchContent_MakeAvailable(raylib)
 set(ANCHOR_BOAT_CORE src/core/world.cpp src/core/battle-units.cpp)
 set(ANCHOR_BOAT_SIMULATION src/frontend/anchor-simulation.cpp)
 set(ANCHOR_BOAT_SEARCH src/frontend/search-simulation.cpp)
+set(ANCHOR_UI
+  src/ui/app.cpp
+  src/ui/bars.cpp
+  src/ui/scene.cpp
+  src/ui/sidebar.cpp
+  src/ui/theme.cpp
+  src/ui/view.cpp
+  src/ui/window.cpp)
 
-add_executable(anchor src/anchor.cpp ${ANCHOR_BOAT_SIMULATION}
+add_executable(anchor src/anchor.cpp ${ANCHOR_UI} ${ANCHOR_BOAT_SIMULATION}
                              ${ANCHOR_BOAT_SEARCH} ${ANCHOR_BOAT_CORE})
 target_include_directories(anchor PRIVATE src)
 target_link_libraries(anchor PRIVATE raylib nlohmann_json::nlohmann_json)

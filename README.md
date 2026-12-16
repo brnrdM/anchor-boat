@@ -64,15 +64,23 @@ their controls, and map/multi-unit rules.
 │   └── NotoSans-OFL.txt        Font license
 ├── src/
 │   ├── main.cpp                CLI entry; loads World, polls units, prints paths
-│   ├── anchor.cpp              Front end controller, window wrapper, draw helpers
+│   ├── anchor.cpp              Startup, CLI args, map load, web hooks
 │   ├── core/                   Domain: no raylib, no CLI
 │   │   ├── world.hpp/.cpp          JSON factories, World ownership, unit polling
 │   │   ├── battle-units.hpp/.cpp   AbstractUnit, AStarUnit, factory, snapshots
 │   │   └── terrain.hpp             TerrainGrid tile data (header-only)
-│   └── frontend/               Headless playback, no raylib
-│       ├── anchor-simulation.hpp/.cpp  Headless playback; owns World; pre-solves
-│       ├── search-simulation.hpp/.cpp  Per-tick search stepper and views
-│       └── anchor-playback.hpp     Playback state, fixed-step timing, HUD status
+│   ├── frontend/               Headless playback, no raylib
+│   │   ├── anchor-simulation.hpp/.cpp  Headless playback; owns World; pre-solves
+│   │   ├── search-simulation.hpp/.cpp  Per-tick search stepper and views
+│   │   └── anchor-playback.hpp     Playback state, fixed-step timing, HUD status
+│   └── ui/                     raylib UI
+│       ├── app.hpp/.cpp            AnchorApp controller and frame loop
+│       ├── bars.hpp/.cpp           Bottom controls and status lines
+│       ├── scene.hpp/.cpp          Terrain, units, search overlays
+│       ├── sidebar.hpp/.cpp        Right panel tables, chips, hover
+│       ├── theme.hpp/.cpp          Sizes, colors, font, algorithm labels
+│       ├── view.hpp/.cpp           Screen-to-grid geometry
+│       └── window.hpp/.cpp         Raylib window lifetime
 ├── notes/
 │   ├── architecture-decisions.md   Architecture and tradeoffs
 │   └── algorithms.md               Pathfinding algorithm notes
