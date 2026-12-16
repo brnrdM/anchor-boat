@@ -48,6 +48,36 @@
       .back {
         font-size: 0.9em;
       }
+      .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 18px 0 14px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #2c3038;
+      }
+      .tab {
+        padding: 6px 14px;
+        font: inherit;
+        font-size: 14px;
+        color: #c9cdd6;
+        background: #1b1e24;
+        border: 1px solid #2c3038;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .tab:hover {
+        color: #e6e8ee;
+        border-color: #5a5f6c;
+      }
+      .tab[aria-selected="true"] {
+        color: #ffffff;
+        background: #2c3038;
+        border-color: #8ab4f8;
+      }
+      .tab-panel[hidden] {
+        display: none;
+      }
     </style>
   </head>
   <body>
@@ -56,17 +86,97 @@
 
     <h2>Simulate page</h2>
     <p>
-      The web build opens here after <strong>Start</strong> loads a map. A*
-      expands one node per searching unit per tick, so you can watch the search
-      grow.
+      The web build opens here after <strong>Start</strong> loads a map. Each
+      tick expands one node per searching unit, so you can watch the search
+      grow. The right column and status line adapt to the selected algorithm;
+      these tabs describe what each one shows.
     </p>
+
+    <div class="tabs" role="tablist" aria-label="Simulate algorithm">
+      <button type="button" class="tab" id="tab-astar" role="tab" aria-selected="true"
+        aria-controls="panel-astar" tabindex="0">A*</button>
+      <button type="button" class="tab" id="tab-dijkstra" role="tab" aria-selected="false"
+        aria-controls="panel-dijkstra" tabindex="-1">Dijkstra</button>
+      <button type="button" class="tab" id="tab-bfs" role="tab" aria-selected="false"
+        aria-controls="panel-bfs" tabindex="-1">BFS</button>
+      <button type="button" class="tab" id="tab-dfs" role="tab" aria-selected="false"
+        aria-controls="panel-dfs" tabindex="-1">DFS</button>
+    </div>
+
+    <div id="panel-astar" class="tab-panel" role="tabpanel"
+      aria-labelledby="tab-astar">
+      <h3>A*</h3>
+      <p>
+        A* ranks open tiles by their estimated total cost and expands the
+        lowest score first. A promising tile can jump ahead of a cheaper tile
+        that is still far from the target.
+      </p>
+      <h3>Scores g, h, and f</h3>
+      <ul>
+        <li><strong>g</strong>: moves from the start to this tile. Each step
+          costs 1.</li>
+        <li><strong>h</strong>: estimated moves from this tile to the target.
+          It ignores blocked tiles, so it can underestimate the remaining
+          cost.</li>
+        <li><strong>f</strong>: g + h, the score A* minimizes. Ties break by
+          row, then column.</li>
+      </ul>
+      <p>Open rows show x,y g h f. Closed rows show the g the tile was
+        expanded with.</p>
+    </div>
+
+    <div id="panel-dijkstra" class="tab-panel" role="tabpanel"
+      aria-labelledby="tab-dijkstra" hidden>
+      <h3>Dijkstra</h3>
+      <p>
+        Dijkstra expands the open tile with the lowest g. It has no heuristic,
+        so it grows outward by cost. It finds a shortest path but usually
+        expands more tiles than A*.
+      </p>
+      <h3>Scores</h3>
+      <p><strong>g</strong> is the number of moves from the start and is also
+        the score. There is no h or f. Open rows show x,y g; closed rows show
+        g from the parent.</p>
+    </div>
+
+    <div id="panel-bfs" class="tab-panel" role="tabpanel"
+      aria-labelledby="tab-bfs" hidden>
+      <h3>BFS</h3>
+      <p>
+        BFS keeps a first-in, first-out queue and expands the oldest open tile
+        first. With equal step costs it finds a shortest path. It has no score
+        or heuristic.
+      </p>
+      <h3>Columns</h3>
+      <p>
+        Open rows show x,y depth, where depth is the number of moves from the
+        start. The open list runs front to back in queue order. Closed rows
+        show depth from the parent.
+      </p>
+    </div>
+
+    <div id="panel-dfs" class="tab-panel" role="tabpanel"
+      aria-labelledby="tab-dfs" hidden>
+      <h3>DFS</h3>
+      <p>
+        DFS keeps a last-in, first-out stack and expands the newest open tile
+        first, following one branch until it dead-ends. It finds a path when
+        one exists, but the path can be much longer than the shortest.
+      </p>
+      <h3>Columns</h3>
+      <p>
+        Open rows show x,y depth, where depth is the number of moves from the
+        start. The open list runs top to bottom in stack order. Closed rows
+        show depth from the parent.
+      </p>
+    </div>
 
     <h3>Reading the grid</h3>
     <ul>
       <li>Visited tiles are tinted with the unit color.</li>
       <li>Open frontier tiles are outlined.</li>
       <li>Parent links show which tile added each visited tile to the tree.</li>
-      <li>The bright line is the current best path from the start to the last
+      <li>The bright line is the current path from the start to the last
         expanded node.</li>
       <li>The white marker is the last expanded node.</li>
     </ul>
@@ -74,26 +184,12 @@
     <h3>Right column</h3>
     <ul>
       <li>Unit chips select which unit's search is shown; one unit at a time.</li>
-      <li>The open list is sorted the way the priority queue pops it, with
-        stale duplicate entries filtered out. Columns are x,y, g, h, and f.</li>
+      <li>The open list follows the selected algorithm's pop order. A* and
+        Dijkstra hide stale priority-queue duplicates.</li>
       <li>The closed list is newest first, with each tile's parent.</li>
       <li>Hover a row to outline its tile. Use the mouse wheel over a list to
         scroll it.</li>
     </ul>
-
-    <h3>Scores g, h, and f</h3>
-    <p>These are A* scores shown for each open and closed tile:</p>
-    <ul>
-      <li><strong>g</strong>: moves from the start to this tile. Each step
-        costs 1.</li>
-      <li><strong>h</strong>: estimated moves from this tile to the target.
-        It ignores blocked tiles, so it can underestimate the remaining
-        cost.</li>
-      <li><strong>f</strong>: g + h. A* expands the open tile with the lowest f
-        first; ties break by row, then column.</li>
-    </ul>
-    <p>Closed rows show the g they were expanded with. Open rows also show h
-      and f, which explains why one tile is expanded before another.</p>
 
     <h3>Controls</h3>
     <ul>
@@ -120,9 +216,9 @@
     </p>
     <p>
       Native <code>anchor --json &lt;map&gt;</code> opens this page directly.
-      Unlike <code>anchor-boat</code>, which expands one A* node per poll, the
-      Playback page solves every path before the first tick; the Simulate page
-      is where the search itself is the subject.
+      Unlike <code>anchor-boat</code>, which expands one search node per poll,
+      the Playback page solves every path before the first tick; the Simulate
+      page is where the search itself is the subject.
     </p>
 
     <h2>Maps and multiple units</h2>
@@ -134,7 +230,7 @@
       start, and target tiles.
     </p>
     <p>
-      Each unit searches independently with A*, and <code>World::poll()</code>
+      Each unit searches independently with the selected algorithm, and <code>World::poll()</code>
       mediates movement: each tick, moving units propose their next tile, and
       all moves commit only when the resulting positions are unique.
       Conflicting units wait. If no search is pending and no unit can move, the
@@ -160,5 +256,42 @@
       <strong>Editor</strong> is disabled for now. <strong>Quit</strong> on
       either page returns here.
     </p>
+    <script>
+      (function () {
+        var tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+
+        function activate(tab, focus) {
+          tabs.forEach(function (candidate) {
+            var selected = candidate === tab;
+            candidate.setAttribute('aria-selected', selected ? 'true' : 'false');
+            candidate.tabIndex = selected ? 0 : -1;
+            document.getElementById(candidate.getAttribute('aria-controls')).hidden = !selected;
+          });
+          if (focus) tab.focus();
+        }
+
+        tabs.forEach(function (tab, index) {
+          tab.addEventListener('click', function () {
+            activate(tab, false);
+          });
+          tab.addEventListener('keydown', function (event) {
+            var next = null;
+            if (event.key === 'ArrowRight') {
+              next = tabs[(index + 1) % tabs.length];
+            } else if (event.key === 'ArrowLeft') {
+              next = tabs[(index - 1 + tabs.length) % tabs.length];
+            } else if (event.key === 'Home') {
+              next = tabs[0];
+            } else if (event.key === 'End') {
+              next = tabs[tabs.length - 1];
+            }
+            if (next) {
+              event.preventDefault();
+              activate(next, true);
+            }
+          });
+        });
+      })();
+    </script>
   </body>
 </html>
