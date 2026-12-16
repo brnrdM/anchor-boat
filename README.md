@@ -22,6 +22,28 @@ cmake --build build
 It also writes each unit's state and path to `output.json`; override with
 `--output <file>`.
 
+## Front end
+
+`anchor` is a raylib 2D visualizer. It loads the same JSON maps through
+`WorldFactory` and animates `World::poll()` ticks. `AnchorSimulation` owns the
+world, and `anchor-playback.hpp` owns playback state and fixed-step timing;
+both are raylib-free. The draw helpers and window wrapper stay in
+`anchor.cpp`. It does not write `output.json`. CMake fetches raylib 6.2 and its
+bundled GLFW; no system raylib is needed.
+
+```sh
+./build/anchor --json tests/take_home_project_corrected.json
+```
+
+Units are drawn as colored circles with a faint planned path. Start tiles are
+green, targets are red, and blocked (`3.0`) tiles are lighter. It starts
+paused. Bottom-left buttons run/pause, step one tick, change the tick rate
+(1-60/s), and quit; the status line sits bottom-right.
+
+Unlike `anchor-boat`, which expands one A* node per poll, the front end solves
+every path before the first tick. Search is invisible in this UI,
+so the first tick already moves the units.
+
 ## Multiple units
 
 Repeat `8.3` for each unit start. Use one `0.5` tile for a common target, or
@@ -51,26 +73,40 @@ the tile; the rest wait and may end as not reached.
 ├── AI-USAGE.md                 AI interaction log for the assessment
 ├── src/
 │   ├── main.cpp                CLI entry; loads World, polls units, prints paths
-│   ├── world.hpp/.cpp          JSON factories, World ownership, unit polling
-│   ├── battle-units.hpp/.cpp   BattleUnit and incremental A* state
-│   └── terrain.hpp             TerrainGrid tile data (header-only)
+│   ├── anchor.cpp              Front end controller, window wrapper, draw helpers
+│   ├── core/                   Domain: no raylib, no CLI
+│   │   ├── world.hpp/.cpp          JSON factories, World ownership, unit polling
+│   │   ├── battle-units.hpp/.cpp   BattleUnit and incremental A* state
+│   │   └── terrain.hpp             TerrainGrid tile data (header-only)
+│   └── frontend/               Headless playback, no raylib
+│       ├── anchor-simulation.hpp/.cpp  Headless playback; owns World; pre-solves
+│       └── anchor-playback.hpp     Playback state, fixed-step timing, HUD status
+├── notes/
+│   ├── architecture-decisions.md   Architecture and tradeoffs
+│   └── algorithms.md               Pathfinding algorithm notes
 └── tests/
     ├── take_home_project.json            Original sample (invalid markers)
     ├── take_home_project_corrected.json  Valid single-unit demo map
     ├── multi_units_distinct.json         3 units, 3 targets
     ├── multi_units_common.json           3 units, 1 shared target
-    └── edge-cases-test.cpp               CTest suite (maps generated at runtime)
+    ├── edge-cases-test.cpp               Domain and A* CTest suite
+    └── anchor-simulation-test.cpp         Front-end simulation/playback tests
 ```
 
 `World` owns the single `TerrainGrid`; units live in `World::units` keyed by ID.
 Each `BattleUnit` owns its A* open/closed/parent state and final `history`.
+Sources sit under `src/core/` and `src/frontend/`; entry points stay in `src/`.
+The `src` directory is the single include root, so includes read
+`core/world.hpp` or `frontend/anchor-playback.hpp`.
 `World::poll()` mediates simultaneous moves and occupancy conflicts.
 
 ## Unit-Tests
 
-The test suite is a single C++ executable registered with CTest. It generates
-its map fixtures at runtime, so no large JSON files are committed. Run it from
-the build directory after building:
+The tests are two C++ executables registered with CTest:
+`anchor-boat-tests` covers domain and A* edge cases, and
+`anchor-simulation-tests` covers the front-end simulation and playback. They
+generate temporary map fixtures at runtime, so no extra large JSON files are
+committed. Run them from the build directory after building:
 
 ```sh
 cd build
@@ -84,4 +120,5 @@ Below are these projects dependencies.
 ```
 Description, Repository, Version
 JSON Library, nlohmann/json, v3.11.3
+2D front end, raylib, v6.2
 ```

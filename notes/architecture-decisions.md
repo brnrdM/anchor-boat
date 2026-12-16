@@ -4,9 +4,11 @@ This project loads a RiskyLab JSON map, builds a terrain grid and battle units, 
 
 ## Layers
 
-The dependency direction is terrain, then battle units, then World, then main. `terrain.hpp` holds the map as a plain value object. It has no JSON or pathfinding code. `battle-units.hpp` holds A* state and movement state, and only forward-declares `TerrainGrid`. `world.hpp` includes terrain and battle units because World owns both. `main.cpp` includes only `world.hpp` and handles CLI input, polling, and output.
+The dependency direction is terrain, then battle units, then World, then the headless simulation and playback layer, then the two entry points. `core/terrain.hpp` holds the map as a plain value object. It has no JSON or pathfinding code. `core/battle-units.hpp` holds A* state and movement state, and only forward-declares `TerrainGrid`. `core/world.hpp` includes terrain and battle units because World owns both. `main.cpp` handles CLI input, polling, and output for the command-line front end. `anchor.cpp` handles the raylib front end and depends on the same domain layers plus raylib.
 
-This keeps the low-level types independent of the application boundary. JSON parsing stays in `world.cpp`, except for output serialization in `main.cpp`.
+`src` is the single include root. Domain sources live in `src/core/`, headless playback in `src/frontend/`, and the two entry points at the root of `src/`. The directory split mirrors the dependency layers, so a raylib include or a CLI include in `core/` is visible in review.
+
+This keeps the low-level types independent of the application boundary. JSON parsing stays in `core/world.cpp`, except for output serialization in `main.cpp`.
 
 ## Ownership
 
@@ -46,6 +48,16 @@ Paths are planned independently. World does not run joint planning or replan aro
 
 `main.cpp` handles the CLI, calls `WorldFactory`, polls until all units finish or fail, prints paths to stdout, and writes the same result to JSON. Domain classes stay free of CLI code.
 
+## Front end
+
+`anchor.cpp` is a raylib front end over the same World. `AnchorApp` owns the simulation, the window, and the playback state. `AnchorSimulation` owns the world, pre-solves every path in its constructor, and exposes `step()`, ticks, finished IDs, and derived completion. There is no stored `Done` flag. Playback state and fixed-step timing live in `anchor-playback.hpp`, which has no raylib dependency and is covered by `anchor-simulation-tests`.
+
+Drawing stays in free helpers in `anchor.cpp`: terrain, start and target markers, planned trails, units, and the bottom control bar and status line. There is no renderer object or interface while only one renderer and no theme exist. The helpers read const data and never store a world or terrain reference. `World::terrain()` has a const overload so a `const World&` cannot leak a mutable terrain pointer.
+
+`AnchorSimulation` pre-solves paths, unlike `anchor-boat`, which expands one A* node per poll. The window is created after pre-solve because the title needs the map name. Every unit starts moving on the same tick, so multi-unit collision outcomes can differ from the CLI. This is deliberate and documented in the simulation.
+
+Raylib keeps the `InitWindow` title pointer, so `RaylibWindow` owns the title string. The raylib 6.2 download is pinned by hash.
+
 ## Tradeoffs
 
-The public terrain tile array keeps unit walkability checks simple, but the walkability rule lives in `BattleUnit` rather than `TerrainGrid`. The raw pointer API is explicit and exception-free but less safe than RAII. Independent A* paths are simple and predictable, but dense traffic can block units that a joint planner could route around. The project builds as one executable because its size does not justify a library split or a formal test framework. JSON fixtures cover the main runs.
+The public terrain tile array keeps unit walkability checks simple. Tile values and the elevated-tile rule live in `TerrainGrid`, so parsing, planning, and drawing agree on `3.0`. The raw pointer API is explicit and exception-free but less safe than RAII. Independent A* paths are simple and predictable, but dense traffic can block units that a joint planner could route around. The project builds as small executables because its size does not justify a library split or a formal test framework. Runtime-generated map fixtures cover the edge cases; JSON fixtures cover the main runs.
