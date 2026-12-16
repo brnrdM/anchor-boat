@@ -17,6 +17,23 @@ cmake -S . -B build
 cmake --build build
 ```
 
+For WebAssembly, install and activate
+[emsdk](https://emscripten.org/docs/getting_started/downloads.html), then:
+
+```sh
+source ~/emsdk/emsdk_env.sh
+emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+cmake --build build-web
+```
+
+Serve `build-web/` and open `anchor.html`:
+
+```sh
+python3 -m http.server -d build-web/ 8000
+```
+
+It preloads `tests/take_home_project_corrected.json`.
+
 ## Run
 
 ```sh

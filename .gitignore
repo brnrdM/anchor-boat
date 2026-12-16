@@ -1,4 +1,5 @@
 build/
+build-web/
 output.json
 *.ignored
 *.swp

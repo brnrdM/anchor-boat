@@ -329,17 +329,22 @@ class AnchorApp {
 
 int main(int argc, char* argv[]) {
   const Options opts = parse_args(argc, argv);
-  if (opts.input_file.empty()) {
+  std::string input_file = opts.input_file;
+#ifdef ANCHOR_WEB_MAP
+  if (input_file.empty()) {
+    input_file = ANCHOR_WEB_MAP;
+  }
+#endif
+  if (input_file.empty()) {
     std::cerr << "missing required --json <file>\n";
     print_usage(argv[0]);
     return EXIT_FAILURE;
   }
 
   std::stringstream error;
-  std::unique_ptr<World> world(
-      WorldFactory::createWorld(opts.input_file, error));
+  std::unique_ptr<World> world(WorldFactory::createWorld(input_file, error));
   if (!world) {
-    std::cerr << "failed to load '" << opts.input_file << "': " << error.str()
+    std::cerr << "failed to load '" << input_file << "': " << error.str()
               << '\n';
     return EXIT_FAILURE;
   }

@@ -23,32 +23,45 @@ FetchContent_MakeAvailable(raylib)
 set(ANCHOR_BOAT_CORE src/core/world.cpp src/core/battle-units.cpp)
 set(ANCHOR_BOAT_SIMULATION src/frontend/anchor-simulation.cpp)
 
-add_executable(anchor-boat src/main.cpp ${ANCHOR_BOAT_CORE})
-target_include_directories(anchor-boat PRIVATE src)
-target_link_libraries(anchor-boat PRIVATE nlohmann_json::nlohmann_json)
-
 add_executable(anchor src/anchor.cpp ${ANCHOR_BOAT_SIMULATION}
                              ${ANCHOR_BOAT_CORE})
 target_include_directories(anchor PRIVATE src)
 target_link_libraries(anchor PRIVATE raylib nlohmann_json::nlohmann_json)
 
-enable_testing()
+# Web build: emcmake cmake -S . -B build-web && cmake --build build-web
+if (EMSCRIPTEN)
+  set_target_properties(anchor PROPERTIES SUFFIX ".html")
+  target_compile_definitions(anchor PRIVATE
+    ANCHOR_WEB_MAP="take_home_project_corrected.json")
+  target_link_options(anchor PRIVATE
+    -sASYNCIFY
+    -sFORCE_FILESYSTEM=1
+    --preload-file
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/take_home_project_corrected.json@take_home_project_corrected.json")
+else()
+  add_executable(anchor-boat src/main.cpp ${ANCHOR_BOAT_CORE})
+  target_include_directories(anchor-boat PRIVATE src)
+  target_link_libraries(anchor-boat PRIVATE nlohmann_json::nlohmann_json)
 
-add_executable(anchor-boat-tests tests/edge-cases-test.cpp
-                                ${ANCHOR_BOAT_CORE})
-target_include_directories(anchor-boat-tests PRIVATE src)
-target_compile_definitions(
-  anchor-boat-tests PRIVATE
-  ANCHOR_BOAT_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
-target_link_libraries(anchor-boat-tests PRIVATE nlohmann_json::nlohmann_json)
-add_test(NAME anchor-boat-edge-cases COMMAND anchor-boat-tests)
+  enable_testing()
 
-add_executable(anchor-simulation-tests
-  tests/anchor-simulation-test.cpp ${ANCHOR_BOAT_SIMULATION}
-  ${ANCHOR_BOAT_CORE})
-target_include_directories(anchor-simulation-tests PRIVATE src)
-target_compile_definitions(anchor-simulation-tests PRIVATE
-  ANCHOR_BOAT_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
-target_link_libraries(anchor-simulation-tests PRIVATE
-  nlohmann_json::nlohmann_json)
-add_test(NAME anchor-simulation COMMAND anchor-simulation-tests)
+  add_executable(anchor-boat-tests tests/edge-cases-test.cpp
+                                  ${ANCHOR_BOAT_CORE})
+  target_include_directories(anchor-boat-tests PRIVATE src)
+  target_compile_definitions(
+    anchor-boat-tests PRIVATE
+    ANCHOR_BOAT_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
+  target_link_libraries(anchor-boat-tests PRIVATE nlohmann_json::nlohmann_json)
+  add_test(NAME anchor-boat-edge-cases COMMAND anchor-boat-tests)
+
+  add_executable(anchor-simulation-tests
+    tests/anchor-simulation-test.cpp ${ANCHOR_BOAT_SIMULATION}
+    ${ANCHOR_BOAT_CORE})
+  target_include_directories(anchor-simulation-tests PRIVATE src)
+  target_compile_definitions(anchor-simulation-tests PRIVATE
+    ANCHOR_BOAT_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
+  target_link_libraries(anchor-simulation-tests PRIVATE
+    nlohmann_json::nlohmann_json)
+  add_test(NAME anchor-simulation COMMAND anchor-simulation-tests)
+
+endif()
