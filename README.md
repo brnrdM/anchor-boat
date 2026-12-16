@@ -4,6 +4,10 @@
 
 Design and implement a path-finding algorithm for battle units in a Real-Time Strategy (RTS) game. This project will test your ability to write clean, maintainable, and efficient code.
 
+## Approach
+
+The design is object-oriented: `TerrainGrid` holds the map tiles, `BattleUnit` holds one unit and its A* search, and `World` owns both and mediates simultaneous moves; the `anchor-boat` CLI outputs each unit's path as JSON, and `anchor` is the interactive visual front end.
+
 ## Build
 
 Requires CMake >= 3.24 and a C++20 compiler.
