@@ -32,12 +32,16 @@ target_link_libraries(anchor PRIVATE raylib nlohmann_json::nlohmann_json)
 if (EMSCRIPTEN)
   set_target_properties(anchor PROPERTIES SUFFIX ".html")
   target_compile_definitions(anchor PRIVATE
-    ANCHOR_WEB_MAP="take_home_project_corrected.json")
+    ANCHOR_WEB_MAP="/map.json")
   target_link_options(anchor PRIVATE
     -sASYNCIFY
     -sFORCE_FILESYSTEM=1
-    --preload-file
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/take_home_project_corrected.json@take_home_project_corrected.json")
+    --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html")
+  # Appended after raylib so its EXPORTED_RUNTIME_METHODS does not override ours.
+  add_library(anchor-web-runtime INTERFACE)
+  target_link_options(anchor-web-runtime INTERFACE
+    -sEXPORTED_RUNTIME_METHODS=ccall,callMain,FS)
+  target_link_libraries(anchor PRIVATE anchor-web-runtime)
 else()
   add_executable(anchor-boat src/main.cpp ${ANCHOR_BOAT_CORE})
   target_include_directories(anchor-boat PRIVATE src)

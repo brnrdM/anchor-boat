@@ -32,7 +32,7 @@ Serve `build-web/` and open `anchor.html`:
 python3 -m http.server -d build-web/ 8000
 ```
 
-It preloads `tests/take_home_project_corrected.json`.
+It opens a home page: **Import** loads a local JSON map, and **Editor** is disabled for now.
 
 ## Run
 
@@ -105,6 +105,8 @@ the tile; the rest wait and may end as not reached.
 ├── notes/
 │   ├── architecture-decisions.md   Architecture and tradeoffs
 │   └── algorithms.md               Pathfinding algorithm notes
+├── web/
+│   └── shell.html              Web home page (Import, Editor stub)
 └── tests/
     ├── take_home_project.json            Original sample (invalid markers)
     ├── take_home_project_corrected.json  Valid single-unit demo map

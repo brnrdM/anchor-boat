@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>anchor</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0e1014;
+        color: #e6e8ee;
+        font-family: system-ui, sans-serif;
+      }
+      #home {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background: #0e1014;
+        z-index: 2;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 40px;
+        letter-spacing: 0.08em;
+      }
+      .actions {
+        display: flex;
+        gap: 16px;
+      }
+      button {
+        min-width: 160px;
+        padding: 16px 24px;
+        font: inherit;
+        font-size: 20px;
+        color: inherit;
+        background: #2c3038;
+        border: 1px solid #5a5f6c;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      button:hover:enabled {
+        background: #3a3f49;
+        border-color: #ffffff;
+      }
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+        text-decoration: line-through;
+      }
+      #error {
+        min-height: 1.4em;
+        margin: 0;
+        color: #e05a46;
+      }
+      #game {
+        display: none;
+        height: 100%;
+        align-items: center;
+        justify-content: center;
+        overflow: auto;
+      }
+      canvas {
+        background: #000000;
+        outline: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="home">
+      <h1>anchor</h1>
+      <p>Load a RiskyLab JSON map to start.</p>
+      <div class="actions">
+        <button id="import" type="button">Import</button>
+        <button id="editor" type="button" disabled title="Editor is not implemented yet">Editor</button>
+      </div>
+      <p id="error"></p>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </div>
+    <div id="game"><canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas></div>
+    <script>
+      var Module = {
+        canvas: document.getElementById('canvas'),
+        noInitialRun: true,
+        onRuntimeInitialized: function () {
+          if (window.anchorReady) window.anchorReady();
+        },
+      };
+    </script>
+    {{{ SCRIPT }}}
+    <script>
+      (function () {
+        var home = document.getElementById('home');
+        var game = document.getElementById('game');
+        var error = document.getElementById('error');
+        var input = document.getElementById('file');
+        var ready = false;
+        var pending = null;
+
+        function start(text) {
+          var document_;
+          try {
+            document_ = JSON.parse(text);
+          } catch (e) {
+            error.textContent = 'That file is not valid JSON.';
+            return;
+          }
+          var layer = document_.layers && document_.layers[0];
+          var tiles = layer && layer.data;
+          if (!Array.isArray(tiles) || tiles.length === 0) {
+            error.textContent = 'That file has no layer tile data.';
+            return;
+          }
+          if (!Module.callMain || !Module.FS) {
+            error.textContent = 'The map loader is not ready. Reload the page.';
+            return;
+          }
+          error.textContent = '';
+          Module.FS.writeFile('/map.json', text);
+          home.style.display = 'none';
+          game.style.display = 'flex';
+          Module.callMain([]);
+        }
+
+        window.anchorReady = function () {
+          ready = true;
+          if (pending !== null) {
+            var text = pending;
+            pending = null;
+            start(text);
+          }
+        };
+
+        document.getElementById('import').addEventListener('click', function () {
+          input.click();
+        });
+
+        input.addEventListener('change', function () {
+          var file = input.files && input.files[0];
+          if (!file) return;
+          file.text().then(function (text) {
+            if (ready) {
+              start(text);
+            } else {
+              pending = text;
+            }
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
