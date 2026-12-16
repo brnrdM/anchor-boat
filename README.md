@@ -6,7 +6,7 @@ Design and implement a path-finding algorithm for battle units in a Real-Time St
 
 ## Approach
 
-The design is object-oriented: `TerrainGrid` holds the map tiles, an `AbstractUnit` hierarchy owns unit movement and grid search (`AStarUnit` today), and `World` owns both and mediates simultaneous moves; the `anchor-boat` CLI outputs each unit's path as JSON, and `anchor` is the interactive visual front end.
+The design is object-oriented: `TerrainGrid` holds the map tiles, an `AbstractUnit` hierarchy owns unit movement and grid search (`AStarUnit`, `DijkstraUnit`, `BfsUnit`, and `DfsUnit`), and `World` owns both and mediates simultaneous moves; the `anchor-boat` CLI outputs each unit's path as JSON, and `anchor` is the interactive visual front end.
 
 ## Build
 
@@ -32,7 +32,7 @@ Serve `build-web/` and open `anchor.html`:
 python3 -m http.server -d build-web/ 8000
 ```
 
-It opens a home page: **Start** loads a local JSON map into the Simulate page, and **Editor** is disabled for now. **Quit** returns to the home page.
+It opens a home page: choose **A\*** (default), **Dijkstra**, **BFS**, or **DFS**, then **Start** loads a local JSON map into the Simulate page. **Editor** is disabled for now. **Quit** returns to the home page.
 
 ## Run
 
@@ -41,12 +41,18 @@ It opens a home page: **Start** loads a local JSON map into the Simulate page, a
 ```
 
 It also writes each unit's state and path to `output.json`; override with
-`--output <file>`.
+`--output <file>`. Select another search algorithm with `--algorithm`:
+
+```sh
+./build/anchor-boat --json tests/take_home_project_corrected.json --algorithm bfs
+```
+
+The tokens are `astar`, `dijkstra`, `bfs`, and `dfs`; the default is `astar`.
 
 The raylib front end runs the same maps:
 
 ```sh
-./build/anchor --json tests/take_home_project_corrected.json
+./build/anchor --json tests/take_home_project_corrected.json --algorithm dijkstra
 ```
 
 The **Help** link on the web home page covers the Simulate and Playback pages,
@@ -67,7 +73,12 @@ their controls, and map/multi-unit rules.
 │   ├── anchor.cpp              Startup, CLI args, map load, web hooks
 │   ├── core/                   Domain: no raylib, no CLI
 │   │   ├── world.hpp/.cpp          JSON factories, World ownership, unit polling
-│   │   ├── battle-units.hpp/.cpp   AbstractUnit, AStarUnit, factory, snapshots
+│   │   ├── battle-units.hpp/.cpp   AbstractUnit, algorithm enum, factory, snapshots
+│   │   ├── grid-search-unit.hpp/.cpp  Shared grid search state and path plumbing
+│   │   ├── astar-unit.hpp/.cpp     A* search
+│   │   ├── dijkstra-unit.hpp/.cpp  Cheapest-first search
+│   │   ├── bfs-unit.hpp/.cpp       Breadth-first search
+│   │   ├── dfs-unit.hpp/.cpp       Depth-first search
 │   │   └── terrain.hpp             TerrainGrid tile data (header-only)
 │   ├── frontend/               Headless playback, no raylib
 │   │   ├── anchor-simulation.hpp/.cpp  Headless playback; owns World; pre-solves
@@ -98,8 +109,10 @@ their controls, and map/multi-unit rules.
 ```
 
 `World` owns the single `TerrainGrid`; units live in `World::units` keyed by ID.
-Each concrete unit owns its search open/closed/parent state and final
-`history`; `SearchSnapshot` gives the front end an algorithm-neutral view.
+`World` also stores the selected `GridAlgorithm`. `GridSearchUnit` owns shared
+grid indexing, parent links, closed bookkeeping, and path reconstruction; each
+concrete unit owns its frontier and pop rule. `SearchSnapshot` gives the front
+end an algorithm-neutral view.
 Sources sit under `src/core/` and `src/frontend/`; entry points stay in `src/`.
 The `src` directory is the single include root, so includes read
 `core/world.hpp` or `frontend/anchor-playback.hpp`.
@@ -107,12 +120,14 @@ The `src` directory is the single include root, so includes read
 
 ## Unit-Tests
 
-The tests are three C++ executables registered with CTest:
+The tests are three C++ executables plus CLI checks registered with CTest:
 `anchor-boat-tests` covers domain and grid-search edge cases,
 `anchor-simulation-tests` covers the front-end simulation and playback, and
-`anchor-search-simulation-tests` covers the search stepper and handoff. They
-generate temporary map fixtures at runtime, so no extra large JSON files are
-committed. Run them from the build directory after building:
+`anchor-search-simulation-tests` covers per-algorithm snapshots, reset, and
+handoff. CLI tests run `anchor-boat` with every algorithm token, then check
+that both executables reject an invalid token. The C++ tests generate temporary
+map fixtures at runtime, so no extra large JSON files are committed. Run them
+from the build directory after building:
 
 ```sh
 cd build

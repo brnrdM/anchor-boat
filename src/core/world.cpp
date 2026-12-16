@@ -163,7 +163,7 @@ void World::poll(std::vector<int>& finished_unit_ids) {
     return;
   }
 
-  // Search phase: one A* iteration per searching unit.
+  // Search phase: one algorithm iteration per searching unit.
   for (auto& [id, unit] : units) {
     const AbstractUnit::State before = unit->state();
     if (before != AbstractUnit::State::Ready &&

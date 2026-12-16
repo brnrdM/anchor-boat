@@ -3,14 +3,50 @@
 #include <cstddef>
 #include <map>
 #include <memory>
-#include <queue>
+#include <optional>
 #include <sstream>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 class TerrainGrid;
 
 enum class GridAlgorithm { AStar, Dijkstra, Bfs, Dfs };
+
+constexpr const char* grid_algorithm_tokens() {
+  return "astar, dijkstra, bfs, dfs";
+}
+
+constexpr const char* grid_algorithm_name(GridAlgorithm algorithm) {
+  switch (algorithm) {
+    case GridAlgorithm::AStar:
+      return "A*";
+    case GridAlgorithm::Dijkstra:
+      return "Dijkstra";
+    case GridAlgorithm::Bfs:
+      return "BFS";
+    case GridAlgorithm::Dfs:
+      return "DFS";
+  }
+  return "unknown";
+}
+
+inline std::optional<GridAlgorithm> parse_grid_algorithm(
+    std::string_view token) {
+  if (token == "astar") {
+    return GridAlgorithm::AStar;
+  }
+  if (token == "dijkstra") {
+    return GridAlgorithm::Dijkstra;
+  }
+  if (token == "bfs") {
+    return GridAlgorithm::Bfs;
+  }
+  if (token == "dfs") {
+    return GridAlgorithm::Dfs;
+  }
+  return std::nullopt;
+}
 
 enum class UnitState { Ready, Searching, Moving, Finished, Failed };
 
@@ -113,49 +149,6 @@ class AbstractUnit {
   std::size_t _path_index = 0;
   std::vector<std::pair<int, int>> _history;
   State _state = State::Ready;
-};
-
-// A* search on the terrain grid.
-class AStarUnit final : public AbstractUnit {
- public:
-  AStarUnit(int pos_x, int pos_y, int target_x, int target_y);
-
-  State step_algorithm(const TerrainGrid& terrain) override;
-  GridAlgorithm algorithm() const override { return GridAlgorithm::AStar; }
-  SearchSnapshot snapshot() const override;
-
- private:
-  struct OpenNode {
-    int x;
-    int y;
-    int f;
-  };
-
-  struct FartherFirst {
-    bool operator()(const OpenNode& lhs, const OpenNode& rhs) const {
-      if (lhs.f != rhs.f) {
-        return lhs.f > rhs.f;
-      }
-      if (lhs.y != rhs.y) {
-        return lhs.y > rhs.y;
-      }
-      return lhs.x > rhs.x;
-    }
-  };
-
-  void initialize_path_finding(const TerrainGrid& terrain);
-  int heuristic(int x, int y) const;
-  int index(int x, int y) const;
-  std::pair<int, int> parent_of(int x, int y) const;
-  void reconstruct_path();
-
-  int _width = 0;
-  std::vector<int> _g;
-  std::vector<int> _parent;
-  std::vector<bool> _closed;
-  std::priority_queue<OpenNode, std::vector<OpenNode>, FartherFirst> _open;
-  std::vector<SearchClosedEntry> _closed_entries;
-  std::pair<int, int> _last_expanded{-1, -1};
 };
 
 using UnitMap = std::map<int, std::unique_ptr<AbstractUnit>>;

@@ -20,7 +20,14 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(raylib)
 
-set(ANCHOR_BOAT_CORE src/core/world.cpp src/core/battle-units.cpp)
+set(ANCHOR_BOAT_CORE
+  src/core/world.cpp
+  src/core/battle-units.cpp
+  src/core/grid-search-unit.cpp
+  src/core/astar-unit.cpp
+  src/core/dijkstra-unit.cpp
+  src/core/bfs-unit.cpp
+  src/core/dfs-unit.cpp)
 set(ANCHOR_BOAT_SIMULATION src/frontend/anchor-simulation.cpp)
 set(ANCHOR_BOAT_SEARCH src/frontend/search-simulation.cpp)
 set(ANCHOR_UI
@@ -99,5 +106,29 @@ else()
     nlohmann_json::nlohmann_json)
   add_test(NAME anchor-search-simulation
            COMMAND anchor-search-simulation-tests)
+
+  set(ANCHOR_CLI_TEST_MAP
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/take_home_project_corrected.json")
+  add_test(NAME anchor-boat-cli-default
+    COMMAND anchor-boat --json "${ANCHOR_CLI_TEST_MAP}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/cli-default.json")
+  set_tests_properties(anchor-boat-cli-default PROPERTIES
+    PASS_REGULAR_EXPRESSION "loaded")
+  foreach(algorithm astar dijkstra bfs dfs)
+    add_test(NAME "anchor-boat-cli-${algorithm}"
+      COMMAND anchor-boat --json "${ANCHOR_CLI_TEST_MAP}"
+              --output "${CMAKE_CURRENT_BINARY_DIR}/cli-${algorithm}.json"
+              --algorithm "${algorithm}")
+    set_tests_properties("anchor-boat-cli-${algorithm}" PROPERTIES
+      PASS_REGULAR_EXPRESSION "loaded")
+  endforeach()
+  add_test(NAME anchor-boat-cli-invalid-algorithm
+    COMMAND anchor-boat --json "${ANCHOR_CLI_TEST_MAP}" --algorithm nope)
+  set_tests_properties(anchor-boat-cli-invalid-algorithm PROPERTIES
+    WILL_FAIL TRUE)
+  add_test(NAME anchor-cli-invalid-algorithm
+    COMMAND anchor --algorithm nope)
+  set_tests_properties(anchor-cli-invalid-algorithm PROPERTIES
+    WILL_FAIL TRUE)
 
 endif()

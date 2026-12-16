@@ -3,6 +3,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -118,9 +119,12 @@ std::string map_json(int width, int height,
   return document.dump();
 }
 
-std::unique_ptr<World> load_world(const std::filesystem::path& path) {
+std::unique_ptr<World> load_world(
+    const std::filesystem::path& path,
+    GridAlgorithm algorithm = GridAlgorithm::AStar) {
   std::stringstream error;
-  std::unique_ptr<World> world(WorldFactory::createWorld(path.string(), error));
+  std::unique_ptr<World> world(
+      WorldFactory::createWorld(path.string(), algorithm, error));
   if (!world) {
     ++failures;
     std::cerr << "cannot load " << path << ": " << error.str() << '\n';
@@ -132,9 +136,10 @@ std::unique_ptr<World> make_world(
     const std::vector<std::pair<int, int>>& starts,
     const std::vector<std::pair<int, int>>& targets,
     const std::vector<std::pair<int, int>>& elevated,
-    const std::filesystem::path& path) {
+    const std::filesystem::path& path,
+    GridAlgorithm algorithm = GridAlgorithm::AStar) {
   write_text(path, map_json(32, 32, starts, targets, elevated));
-  return load_world(path);
+  return load_world(path, algorithm);
 }
 
 void run_until_complete(SearchSimulation& simulation) {
@@ -353,6 +358,165 @@ void test_reset() {
   CHECK_EQ(simulation.world().units.at(1)->position().second, 0);
 }
 
+void test_views_for_each_algorithm() {
+  constexpr GridAlgorithm kAlgorithms[] = {
+      GridAlgorithm::AStar, GridAlgorithm::Dijkstra, GridAlgorithm::Bfs,
+      GridAlgorithm::Dfs};
+
+  for (const GridAlgorithm algorithm : kAlgorithms) {
+    TempFile file(std::string("views-") + grid_algorithm_name(algorithm));
+    auto world = make_world({{0, 0}}, {{0, 3}}, {}, file.path(), algorithm);
+    CHECK(world != nullptr);
+    if (!world) {
+      continue;
+    }
+    SearchSimulation simulation(std::move(world), file.path().string());
+
+    CHECK(simulation.world().algorithm() == algorithm);
+    const SearchSnapshot& fresh = simulation.view(1);
+    CHECK(fresh.state == AbstractUnit::State::Ready);
+    CHECK(fresh.algorithm == algorithm);
+    CHECK(fresh.open.empty());
+    CHECK(fresh.closed.empty());
+
+    simulation.step();
+    const SearchSnapshot& view = simulation.view(1);
+    CHECK(view.state == AbstractUnit::State::Searching);
+    CHECK(view.algorithm == algorithm);
+    CHECK_EQ(view.closed.size(), std::size_t{1});
+    CHECK_EQ(view.closed.front().x, 0);
+    CHECK_EQ(view.closed.front().y, 0);
+    CHECK_EQ(view.closed.front().cost, 0);
+    CHECK_EQ(view.closed.front().parent_x, -1);
+    CHECK_EQ(view.closed.front().parent_y, -1);
+    CHECK_EQ(view.expanded.first, view.closed.back().x);
+    CHECK_EQ(view.expanded.second, view.closed.back().y);
+    CHECK(!view.open.empty());
+
+    if (algorithm == GridAlgorithm::Bfs || algorithm == GridAlgorithm::AStar) {
+      CHECK(view.open.front().x == 0 && view.open.front().y == 1);
+    } else {
+      CHECK(view.open.front().x == 1 && view.open.front().y == 0);
+    }
+
+    std::set<std::pair<int, int>> closed;
+    for (const SearchClosedEntry& entry : view.closed) {
+      closed.emplace(entry.x, entry.y);
+      CHECK((entry.parent_x == -1 && entry.parent_y == -1) ||
+            (entry.parent_x >= 0 && entry.parent_x < 32 &&
+             entry.parent_y >= 0 && entry.parent_y < 32));
+    }
+    int previous_priority = -1;
+    for (const SearchFrontierEntry& entry : view.open) {
+      CHECK(closed.find({entry.x, entry.y}) == closed.end());
+      CHECK(entry.cost >= 0);
+      if (algorithm == GridAlgorithm::AStar) {
+        CHECK(entry.estimate >= 0);
+        CHECK_EQ(entry.priority, entry.cost + entry.estimate);
+      } else {
+        CHECK_EQ(entry.estimate, -1);
+        CHECK_EQ(entry.priority, entry.cost);
+      }
+      if (algorithm != GridAlgorithm::Dfs) {
+        CHECK(entry.priority >= previous_priority);
+        previous_priority = entry.priority;
+      }
+    }
+
+    run_until_complete(simulation);
+    const SearchSnapshot& done = simulation.view(1);
+    CHECK(done.state == AbstractUnit::State::Moving ||
+          done.state == AbstractUnit::State::Finished);
+    CHECK_EQ(simulation.found(), std::size_t{1});
+    CHECK_EQ(simulation.failed(), std::size_t{0});
+    const auto& history = simulation.world().units.at(1)->history();
+    CHECK(!history.empty());
+    CHECK(history.front() == std::make_pair(0, 0));
+    CHECK(history.back() == std::make_pair(0, 3));
+
+    CHECK(simulation.reset());
+    CHECK_EQ(simulation.ticks(), 0);
+    CHECK(simulation.world().algorithm() == algorithm);
+    const SearchSnapshot& reset = simulation.view(1);
+    CHECK(reset.state == AbstractUnit::State::Ready);
+    CHECK(reset.algorithm == algorithm);
+    CHECK(reset.open.empty());
+    CHECK(reset.closed.empty());
+  }
+}
+
+void test_handoff_for_each_algorithm() {
+  constexpr GridAlgorithm kAlgorithms[] = {
+      GridAlgorithm::AStar, GridAlgorithm::Dijkstra, GridAlgorithm::Bfs,
+      GridAlgorithm::Dfs};
+
+  for (const GridAlgorithm algorithm : kAlgorithms) {
+    TempFile file(std::string("handoff-") + grid_algorithm_name(algorithm));
+    auto world = make_world({{0, 0}}, {{0, 3}}, {}, file.path(), algorithm);
+    CHECK(world != nullptr);
+    if (!world) {
+      continue;
+    }
+    SearchSimulation simulation(std::move(world), file.path().string());
+
+    std::unique_ptr<World> handed = simulation.release_world();
+    CHECK(handed != nullptr);
+    CHECK(handed->algorithm() == algorithm);
+    if (!handed) {
+      continue;
+    }
+    CHECK(handed->units.at(1)->state() == AbstractUnit::State::Moving);
+
+    AnchorSimulation playback(std::move(handed));
+    std::size_t guard = 0;
+    while (!playback.complete() && guard < kMaxPolls) {
+      playback.step();
+      ++guard;
+    }
+    CHECK(guard < kMaxPolls);
+    const AbstractUnit& unit = *playback.world().units.at(1);
+    CHECK(unit.state() == AbstractUnit::State::Finished);
+    CHECK(unit.position() == std::make_pair(0, 3));
+  }
+}
+
+void test_failed_handoff_for_each_algorithm() {
+  constexpr GridAlgorithm kAlgorithms[] = {
+      GridAlgorithm::AStar, GridAlgorithm::Dijkstra, GridAlgorithm::Bfs,
+      GridAlgorithm::Dfs};
+  std::vector<std::pair<int, int>> walls;
+  for (int dy = -1; dy <= 1; ++dy) {
+    for (int dx = -1; dx <= 1; ++dx) {
+      if (dx != 0 || dy != 0) {
+        walls.emplace_back(5 + dx, 5 + dy);
+      }
+    }
+  }
+
+  for (const GridAlgorithm algorithm : kAlgorithms) {
+    TempFile file(std::string("blocked-") + grid_algorithm_name(algorithm));
+    auto world = make_world({{0, 0}}, {{5, 5}}, walls, file.path(), algorithm);
+    CHECK(world != nullptr);
+    if (!world) {
+      continue;
+    }
+    SearchSimulation simulation(std::move(world), file.path().string());
+
+    std::unique_ptr<World> handed = simulation.release_world();
+    CHECK(handed != nullptr);
+    if (!handed) {
+      continue;
+    }
+    CHECK(handed->units.at(1)->state() == AbstractUnit::State::Failed);
+    const std::pair<int, int> start = handed->units.at(1)->position();
+    AnchorSimulation playback(std::move(handed));
+    CHECK(playback.complete());
+    const AbstractUnit& unit = *playback.world().units.at(1);
+    CHECK(unit.state() == AbstractUnit::State::Failed);
+    CHECK(unit.position() == start);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -363,6 +527,9 @@ int main() {
   test_handoff_at_start();
   test_handoff_without_path();
   test_reset();
+  test_views_for_each_algorithm();
+  test_handoff_for_each_algorithm();
+  test_failed_handoff_for_each_algorithm();
 
   if (failures != 0) {
     std::cerr << failures << " check(s) failed\n";

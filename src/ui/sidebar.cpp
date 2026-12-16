@@ -125,12 +125,14 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
   DrawRectangleLinesEx(panel, 1.0f, kPanelBorder);
 
   const float left = panel.x + kPanelPadding;
-  DrawTextEx(font, "Simulate", Vector2{left, 10.0f}, kUiFontSize, 0, RAYWHITE);
-  draw_unit_chips(simulation.world(), selected, font);
-
   const SearchSnapshot& search = simulation.view(selected);
   const GridAlgorithmPresentation presentation =
       grid_algorithm_presentation(search.algorithm);
+  char title[64];
+  std::snprintf(title, sizeof title, "Simulate - %s", presentation.name);
+  DrawTextEx(font, title, Vector2{left, 10.0f}, kUiFontSize, 0, RAYWHITE);
+  draw_unit_chips(simulation.world(), selected, font);
+
   const PanelLayout layout = panel_layout(simulation.world().units.size());
   char line[160];
 

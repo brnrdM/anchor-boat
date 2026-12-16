@@ -86,10 +86,10 @@
 
     <h2>Simulate page</h2>
     <p>
-      The web build opens here after <strong>Start</strong> loads a map. Each
-      tick expands one node per searching unit, so you can watch the search
-      grow. The right column and status line adapt to the selected algorithm;
-      these tabs describe what each one shows.
+      Choose an algorithm on the home page before <strong>Start</strong> loads a
+      map. Each tick expands one node per searching unit, so you can watch the
+      search grow. The right column and status line adapt to the selected
+      algorithm; these tabs describe what each one shows.
     </p>
 
     <div class="tabs" role="tablist" aria-label="Simulate algorithm">
@@ -215,7 +215,8 @@
       bottom-right.
     </p>
     <p>
-      Native <code>anchor --json &lt;map&gt;</code> opens this page directly.
+      Native <code>anchor --json &lt;map&gt; --algorithm bfs</code> opens this
+      page directly.
       Unlike <code>anchor-boat</code>, which expands one search node per poll,
       the Playback page solves every path before the first tick; the Simulate
       page is where the search itself is the subject.
@@ -247,14 +248,21 @@
     </p>
     <ul>
       <li><code>./build/anchor-boat --json tests/multi_units_distinct.json</code></li>
-      <li><code>./build/anchor-boat --json tests/multi_units_common.json</code></li>
+      <li><code>./build/anchor-boat --json tests/multi_units_common.json --algorithm dijkstra</code></li>
     </ul>
+    <p>
+      Native <code>--algorithm</code> accepts <code>astar</code>,
+      <code>dijkstra</code>, <code>bfs</code>, or <code>dfs</code>. The default
+      is <code>astar</code>.
+    </p>
 
     <h2>Home page</h2>
     <p>
-      <strong>Start</strong> loads a local JSON map into the Simulate page.
-      <strong>Editor</strong> is disabled for now. <strong>Quit</strong> on
-      either page returns here.
+      <strong>Algorithm</strong> chooses A* (default), Dijkstra, BFS, or DFS
+      before the map opens. The choice is locked while the simulation runs and
+      is reused by Reset. <strong>Start</strong> loads a local JSON map into the
+      Simulate page. <strong>Editor</strong> is disabled for now.
+      <strong>Quit</strong> on either page returns here.
     </p>
     <script>
       (function () {

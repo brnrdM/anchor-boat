@@ -28,6 +28,7 @@ inline constexpr Color kButtonFill{44, 48, 56, 255};
 inline constexpr Color kButtonHover{70, 74, 84, 255};
 inline constexpr Color kButtonBorder{90, 94, 104, 255};
 struct GridAlgorithmPresentation {
+  const char* name;
   bool show_cost;
   bool show_estimate;
   bool show_priority;
@@ -40,15 +41,39 @@ constexpr GridAlgorithmPresentation grid_algorithm_presentation(
     GridAlgorithm algorithm) {
   switch (algorithm) {
     case GridAlgorithm::AStar:
-      return {true, true, true, true, "g", "next f"};
+      return {grid_algorithm_name(GridAlgorithm::AStar),
+              true,
+              true,
+              true,
+              true,
+              "g",
+              "next f"};
     case GridAlgorithm::Dijkstra:
-      return {true, false, false, true, "g", "next g"};
+      return {grid_algorithm_name(GridAlgorithm::Dijkstra),
+              true,
+              false,
+              false,
+              true,
+              "g",
+              "next g"};
     case GridAlgorithm::Bfs:
-      return {false, false, false, false, "depth", "front"};
+      return {grid_algorithm_name(GridAlgorithm::Bfs),
+              false,
+              false,
+              false,
+              true,
+              "depth",
+              "front"};
     case GridAlgorithm::Dfs:
-      return {false, false, false, false, "depth", "top"};
+      return {grid_algorithm_name(GridAlgorithm::Dfs),
+              false,
+              false,
+              false,
+              true,
+              "depth",
+              "top"};
   }
-  return {false, false, false, false, "cost", ""};
+  return {"unknown", false, false, false, false, "cost", ""};
 }
 
 Color unit_color(int id, AbstractUnit::State state);

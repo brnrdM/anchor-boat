@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/astar-unit.hpp"
 #include "core/battle-units.hpp"
 #include "core/terrain.hpp"
 #include "core/world.hpp"
@@ -132,11 +133,12 @@ std::unique_ptr<TerrainGrid> load_terrain(const std::filesystem::path& path,
   return terrain;
 }
 
-std::unique_ptr<World> load_world(const std::filesystem::path& path,
-                                  std::string& error) {
+std::unique_ptr<World> load_world(
+    const std::filesystem::path& path, std::string& error,
+    GridAlgorithm algorithm = GridAlgorithm::AStar) {
   std::stringstream stream;
   std::unique_ptr<World> world(
-      WorldFactory::createWorld(path.string(), stream));
+      WorldFactory::createWorld(path.string(), algorithm, stream));
   error = stream.str();
   return world;
 }
@@ -152,7 +154,20 @@ TerrainGrid make_grid(int side,
   return TerrainGrid("edge-test", side, side, std::move(data), {}, {});
 }
 
-void run_to_end(AStarUnit& unit, const TerrainGrid& terrain) {
+std::unique_ptr<AbstractUnit> make_unit(GridAlgorithm algorithm, int pos_x,
+                                        int pos_y, int target_x, int target_y) {
+  std::stringstream error;
+  std::unique_ptr<AbstractUnit> unit = BattleUnitFactory::createUnit(
+      algorithm, pos_x, pos_y, target_x, target_y, error);
+  if (unit == nullptr) {
+    ++failures;
+    std::cerr << "cannot create " << grid_algorithm_name(algorithm)
+              << " unit: " << error.str() << '\n';
+  }
+  return unit;
+}
+
+void run_to_end(AbstractUnit& unit, const TerrainGrid& terrain) {
   std::size_t polls = 0;
   while (polls < kMaxPolls && unit.state() != AbstractUnit::State::Finished &&
          unit.state() != AbstractUnit::State::Failed) {
@@ -281,6 +296,38 @@ void test_demo_map_regression() {
   CHECK(unit.state() == AbstractUnit::State::Finished);
   CHECK_EQ(unit.history().size(), 96);
   CHECK(is_valid_path(unit.history(), *world->terrain(), {0, 25}, {30, 8}));
+}
+
+void test_demo_map_all_algorithms() {
+  const std::filesystem::path path =
+      std::filesystem::path(ANCHOR_BOAT_TEST_DIR) /
+      "take_home_project_corrected.json";
+  constexpr GridAlgorithm kAlgorithms[] = {
+      GridAlgorithm::AStar, GridAlgorithm::Dijkstra, GridAlgorithm::Bfs,
+      GridAlgorithm::Dfs};
+  std::size_t astar_size = 0;
+  std::size_t dfs_size = 0;
+
+  for (const GridAlgorithm algorithm : kAlgorithms) {
+    std::string error;
+    const auto world = load_world(path, error, algorithm);
+    CHECK(world != nullptr);
+    if (!world) {
+      continue;
+    }
+    const auto finished = drain(*world);
+    CHECK_EQ(finished.size(), 1);
+    const AbstractUnit& unit = *world->units.at(1);
+    CHECK(unit.state() == AbstractUnit::State::Finished);
+    CHECK(is_valid_path(unit.history(), *world->terrain(), {0, 25}, {30, 8}));
+    if (algorithm == GridAlgorithm::AStar) {
+      astar_size = unit.history().size();
+    } else if (algorithm == GridAlgorithm::Dfs) {
+      dfs_size = unit.history().size();
+    }
+  }
+  CHECK(astar_size > 0);
+  CHECK(dfs_size > astar_size);
 }
 
 void test_rejects_non_square_grid() {
@@ -592,6 +639,194 @@ void test_distinct_targets_all_finish() {
   }
 }
 
+void test_all_algorithms_on_open_grid() {
+  constexpr GridAlgorithm kAlgorithms[] = {
+      GridAlgorithm::AStar, GridAlgorithm::Dijkstra, GridAlgorithm::Bfs,
+      GridAlgorithm::Dfs};
+  const TerrainGrid terrain = make_grid(32);
+
+  for (const GridAlgorithm algorithm : kAlgorithms) {
+    auto unit = make_unit(algorithm, 0, 0, 31, 31);
+    CHECK(unit != nullptr);
+    if (!unit) {
+      continue;
+    }
+    run_to_end(*unit, terrain);
+    CHECK(unit->state() == AbstractUnit::State::Finished);
+    CHECK(is_valid_path(unit->history(), terrain, {0, 0}, {31, 31}));
+    CHECK(unit->snapshot().algorithm == algorithm);
+    if (algorithm == GridAlgorithm::Dfs) {
+      CHECK(unit->history().size() >= std::size_t{63});
+    } else {
+      CHECK_EQ(unit->history().size(), std::size_t{63});
+    }
+  }
+}
+
+void test_all_algorithms_trivial_paths() {
+  constexpr GridAlgorithm kAlgorithms[] = {
+      GridAlgorithm::AStar, GridAlgorithm::Dijkstra, GridAlgorithm::Bfs,
+      GridAlgorithm::Dfs};
+  const TerrainGrid terrain = make_grid(32);
+
+  for (const GridAlgorithm algorithm : kAlgorithms) {
+    auto same = make_unit(algorithm, 5, 5, 5, 5);
+    auto adjacent = make_unit(algorithm, 4, 4, 5, 4);
+    CHECK(same != nullptr);
+    CHECK(adjacent != nullptr);
+    if (!same || !adjacent) {
+      continue;
+    }
+    run_to_end(*same, terrain);
+    CHECK(same->state() == AbstractUnit::State::Finished);
+    CHECK_EQ(same->history().size(), std::size_t{1});
+    CHECK(is_valid_path(same->history(), terrain, {5, 5}, {5, 5}));
+
+    run_to_end(*adjacent, terrain);
+    CHECK(adjacent->state() == AbstractUnit::State::Finished);
+    CHECK_EQ(adjacent->history().size(), std::size_t{2});
+    CHECK(is_valid_path(adjacent->history(), terrain, {4, 4}, {5, 4}));
+  }
+}
+
+void test_all_algorithms_fail_without_path() {
+  constexpr GridAlgorithm kAlgorithms[] = {
+      GridAlgorithm::AStar, GridAlgorithm::Dijkstra, GridAlgorithm::Bfs,
+      GridAlgorithm::Dfs};
+  std::vector<std::pair<int, int>> wall;
+  for (int y = 0; y < 32; ++y) {
+    wall.emplace_back(16, y);
+  }
+  const TerrainGrid terrain = make_grid(32, wall);
+
+  for (const GridAlgorithm algorithm : kAlgorithms) {
+    auto unit = make_unit(algorithm, 0, 16, 31, 16);
+    CHECK(unit != nullptr);
+    if (!unit) {
+      continue;
+    }
+    run_to_end(*unit, terrain);
+    CHECK(unit->state() == AbstractUnit::State::Failed);
+    CHECK(unit->history().empty());
+  }
+}
+
+void test_all_algorithms_reject_bad_endpoints() {
+  constexpr GridAlgorithm kAlgorithms[] = {
+      GridAlgorithm::AStar, GridAlgorithm::Dijkstra, GridAlgorithm::Bfs,
+      GridAlgorithm::Dfs};
+  const TerrainGrid elevated_start = make_grid(32, {{5, 5}});
+  const TerrainGrid elevated_target = make_grid(32, {{10, 10}});
+  const TerrainGrid terrain = make_grid(32);
+
+  for (const GridAlgorithm algorithm : kAlgorithms) {
+    auto from_elevated = make_unit(algorithm, 5, 5, 10, 10);
+    auto to_elevated = make_unit(algorithm, 5, 5, 10, 10);
+    auto negative_start = make_unit(algorithm, -1, 0, 5, 5);
+    auto past_width_start = make_unit(algorithm, 0, 0, 32, 0);
+    auto past_height_target = make_unit(algorithm, 0, 0, 0, 32);
+    CHECK(from_elevated != nullptr);
+    CHECK(to_elevated != nullptr);
+    CHECK(negative_start != nullptr);
+    CHECK(past_width_start != nullptr);
+    CHECK(past_height_target != nullptr);
+    if (!from_elevated || !to_elevated || !negative_start ||
+        !past_width_start || !past_height_target) {
+      continue;
+    }
+
+    run_to_end(*from_elevated, elevated_start);
+    run_to_end(*to_elevated, elevated_target);
+    run_to_end(*negative_start, terrain);
+    run_to_end(*past_width_start, terrain);
+    run_to_end(*past_height_target, terrain);
+    CHECK(from_elevated->state() == AbstractUnit::State::Failed);
+    CHECK(to_elevated->state() == AbstractUnit::State::Failed);
+    CHECK(negative_start->state() == AbstractUnit::State::Failed);
+    CHECK(past_width_start->state() == AbstractUnit::State::Failed);
+    CHECK(past_height_target->state() == AbstractUnit::State::Failed);
+  }
+}
+
+void test_algorithm_parsing_and_names() {
+  CHECK(parse_grid_algorithm("astar") == GridAlgorithm::AStar);
+  CHECK(parse_grid_algorithm("dijkstra") == GridAlgorithm::Dijkstra);
+  CHECK(parse_grid_algorithm("bfs") == GridAlgorithm::Bfs);
+  CHECK(parse_grid_algorithm("dfs") == GridAlgorithm::Dfs);
+  CHECK(!parse_grid_algorithm("best").has_value());
+  CHECK(!parse_grid_algorithm("A*").has_value());
+  CHECK(std::string(grid_algorithm_name(GridAlgorithm::AStar)) == "A*");
+  CHECK(std::string(grid_algorithm_name(GridAlgorithm::Dijkstra)) ==
+        "Dijkstra");
+  CHECK(std::string(grid_algorithm_name(GridAlgorithm::Bfs)) == "BFS");
+  CHECK(std::string(grid_algorithm_name(GridAlgorithm::Dfs)) == "DFS");
+  CHECK(std::string(grid_algorithm_tokens()).find("bfs") != std::string::npos);
+
+  auto unit = make_unit(GridAlgorithm::Dfs, 0, 0, 1, 0);
+  CHECK(unit != nullptr);
+  if (unit) {
+    CHECK(unit->algorithm() == GridAlgorithm::Dfs);
+    CHECK(unit->snapshot().algorithm == GridAlgorithm::Dfs);
+  }
+}
+
+void test_all_algorithms_multi_unit_targets() {
+  constexpr GridAlgorithm kAlgorithms[] = {
+      GridAlgorithm::AStar, GridAlgorithm::Dijkstra, GridAlgorithm::Bfs,
+      GridAlgorithm::Dfs};
+  TempFile distinct("all-algorithms-distinct");
+  write_text(distinct.path(), map_json(32, 32, {{0, 0}, {1, 0}, {2, 0}},
+                                       {{20, 20}, {21, 21}, {22, 22}}));
+  const std::vector<std::pair<int, int>> starts = {{0, 0}, {1, 0}, {2, 0}};
+  const std::vector<std::pair<int, int>> targets = {
+      {20, 20}, {21, 21}, {22, 22}};
+
+  for (const GridAlgorithm algorithm : kAlgorithms) {
+    std::string error;
+    const auto world = load_world(distinct.path(), error, algorithm);
+    CHECK(world != nullptr);
+    if (!world) {
+      continue;
+    }
+    CHECK(world->algorithm() == algorithm);
+    const auto finished = drain(*world);
+    CHECK_EQ(finished.size(), 3);
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+      const AbstractUnit& unit = *world->units.at(static_cast<int>(i) + 1);
+      CHECK(unit.state() == AbstractUnit::State::Finished);
+      CHECK(is_valid_path(unit.history(), *world->terrain(), starts[i],
+                          targets[i]));
+    }
+  }
+
+  TempFile common("all-algorithms-common");
+  write_text(common.path(),
+             map_json(32, 32, {{0, 0}, {1, 0}, {2, 0}}, {{20, 20}}));
+  for (const GridAlgorithm algorithm : kAlgorithms) {
+    std::string error;
+    const auto world = load_world(common.path(), error, algorithm);
+    CHECK(world != nullptr);
+    if (!world) {
+      continue;
+    }
+    CHECK(world->algorithm() == algorithm);
+    const auto finished = drain(*world);
+    CHECK_EQ(finished.size(), 3);
+
+    int finished_count = 0;
+    std::set<std::pair<int, int>> positions;
+    for (const auto& [id, unit] : world->units) {
+      if (unit->state() == AbstractUnit::State::Finished) {
+        ++finished_count;
+        CHECK(unit->position() == std::make_pair(20, 20));
+      }
+      CHECK(positions.insert(unit->position()).second);
+    }
+    CHECK_EQ(finished_count, 1);
+    CHECK_EQ(positions.size(), 3);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -599,6 +834,7 @@ int main() {
   test_accepts_64x64();
   test_32x32_without_elevation();
   test_demo_map_regression();
+  test_demo_map_all_algorithms();
 
   test_rejects_non_square_grid();
   test_rejects_bad_tiles();
@@ -619,6 +855,12 @@ int main() {
   test_poll_does_not_repeat_finished_ids();
   test_common_target_has_one_finished_unit();
   test_distinct_targets_all_finish();
+  test_all_algorithms_on_open_grid();
+  test_all_algorithms_trivial_paths();
+  test_all_algorithms_fail_without_path();
+  test_all_algorithms_reject_bad_endpoints();
+  test_algorithm_parsing_and_names();
+  test_all_algorithms_multi_unit_targets();
 
   if (failures != 0) {
     std::cerr << failures << " check(s) failed\n";

@@ -17,29 +17,47 @@ namespace {
 
 struct Options {
   std::string input_file;
+  GridAlgorithm algorithm = GridAlgorithm::AStar;
 };
 
 void print_usage(const char* program) {
-  std::cout << "Usage: " << program << " --json <file>\n\n"
-            << "  -j, --json <file>  Input JSON map file\n"
-            << "  -h, --help         Show this help\n";
+  std::cout << "Usage: " << program << " --json <file> [--algorithm <name>]\n\n"
+            << "  -j, --json <file>       Input JSON map file\n"
+            << "  -a, --algorithm <name>  astar, dijkstra, bfs, or dfs "
+               "(default: astar)\n"
+            << "  -h, --help              Show this help\n";
 }
 
 Options parse_args(int argc, char* argv[]) {
   static const option long_options[] = {
       {"json", required_argument, nullptr, 'j'},
+      {"algorithm", required_argument, nullptr, 'a'},
       {"help", no_argument, nullptr, 'h'},
       {nullptr, 0, nullptr, 0},
   };
 
   std::string input_file = {};
+  GridAlgorithm algorithm = GridAlgorithm::AStar;
 
   int opt;
-  while ((opt = getopt_long(argc, argv, "j:h", long_options, nullptr)) != -1) {
+  while ((opt = getopt_long(argc, argv, "j:a:h", long_options, nullptr)) !=
+         -1) {
     switch (opt) {
       case 'j':
         input_file = optarg;
         break;
+      case 'a': {
+        const std::optional<GridAlgorithm> parsed =
+            parse_grid_algorithm(optarg);
+        if (!parsed) {
+          std::cerr << "invalid algorithm '" << optarg
+                    << "'; expected one of: " << grid_algorithm_tokens()
+                    << '\n';
+          std::exit(EXIT_FAILURE);
+        }
+        algorithm = *parsed;
+        break;
+      }
       case 'h':
         print_usage(argv[0]);
         std::exit(EXIT_SUCCESS);
@@ -49,7 +67,7 @@ Options parse_args(int argc, char* argv[]) {
     }
   }
 
-  return {input_file};
+  return {input_file, algorithm};
 }
 
 void print_loaded(const World& world) {
@@ -58,7 +76,8 @@ void print_loaded(const World& world) {
   const auto& targets = terrain->targets();
   std::cout << "loaded " << terrain->name << " (" << terrain->tile_width << "x"
             << terrain->tile_height << ") starts=" << starts.size()
-            << " targets=" << targets.size() << " units=" << world.units.size();
+            << " targets=" << targets.size() << " units=" << world.units.size()
+            << " algorithm=" << grid_algorithm_name(world.algorithm());
   if (targets.size() == 1) {
     std::cout << " target=(" << targets.front().first << ','
               << targets.front().second << ')';
@@ -83,7 +102,8 @@ int main(int argc, char* argv[]) {
   }
 
   std::stringstream error;
-  std::unique_ptr<World> world(WorldFactory::createWorld(input_file, error));
+  std::unique_ptr<World> world(
+      WorldFactory::createWorld(input_file, opts.algorithm, error));
   if (!world) {
     std::cerr << "failed to load '" << input_file << "': " << error.str()
               << '\n';

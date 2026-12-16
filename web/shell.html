@@ -29,6 +29,24 @@
         font-size: 40px;
         letter-spacing: 0.08em;
       }
+      .algorithm {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .algorithm label {
+        color: #c9cdd6;
+        font-size: 16px;
+      }
+      .algorithm select {
+        padding: 7px 10px;
+        font: inherit;
+        font-size: 16px;
+        color: #e6e8ee;
+        background: #1b1e24;
+        border: 1px solid #5a5f6c;
+        border-radius: 6px;
+      }
       .actions {
         display: flex;
         gap: 16px;
@@ -89,6 +107,15 @@
     <div id="home">
       <h1>anchor</h1>
       <p>Algorithmic maze treasure-finder demonstration.</p>
+      <div class="algorithm">
+        <label for="algorithm">Algorithm</label>
+        <select id="algorithm">
+          <option value="astar" selected>A*</option>
+          <option value="dijkstra">Dijkstra</option>
+          <option value="bfs">BFS</option>
+          <option value="dfs">DFS</option>
+        </select>
+      </div>
       <div class="actions">
         <button id="import" type="button">Start</button>
         <button id="editor" type="button" disabled title="Editor is not implemented yet">Editor</button>
@@ -114,6 +141,7 @@
         var game = document.getElementById('game');
         var error = document.getElementById('error');
         var input = document.getElementById('file');
+        var algorithm = document.getElementById('algorithm');
         var ready = false;
         var running = false;
         var pending = null;
@@ -121,6 +149,7 @@
         function showHome(message) {
           game.style.display = 'none';
           home.style.display = 'flex';
+          algorithm.disabled = false;
           if (typeof message === 'string' && message) {
             error.textContent = message;
           }
@@ -147,9 +176,10 @@
           }
           error.textContent = '';
           Module.FS.writeFile('/map.json', text);
+          algorithm.disabled = true;
           running = true;
           try {
-            Module.callMain([]);
+            Module.callMain(['--algorithm', algorithm.value]);
           } catch (e) {
             if (running) {
               showHome('Could not load the map.');
