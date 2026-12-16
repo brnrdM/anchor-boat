@@ -1,0 +1,344 @@
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "core/terrain.hpp"
+#include "core/world.hpp"
+#include "frontend/anchor-simulation.hpp"
+#include "frontend/search-simulation.hpp"
+
+/*
+ *  Search simulation coverage:
+ *  - Fresh views: ticks 0, one Ready unit, empty lists
+ *  - One expansion per searching unit per tick
+ *  - Filtered open list has g/h/f and never contains closed tiles
+ *  - A solved unit holds the shortest path in history and leaves the search
+ *  - A map with no path fails the search
+ *  - Handoff: solved units animate, searching units are abandoned and stay put
+ *  - Handoff with no path: playback is complete immediately
+ *  - Reset clears ticks, lists, and unit state
+ */
+
+namespace {
+
+constexpr float kGround = TerrainGrid::kGround;
+constexpr float kElevated = TerrainGrid::kElevated;
+constexpr float kStart = TerrainGrid::kStart;
+constexpr float kTarget = TerrainGrid::kTarget;
+constexpr std::size_t kMaxPolls = 100000;
+
+int failures = 0;
+
+void expect(bool condition, const char* expression, const char* file,
+            int line) {
+  if (!condition) {
+    ++failures;
+    std::cerr << file << ':' << line << ": expected " << expression << '\n';
+  }
+}
+
+template <typename Actual, typename Expected>
+void expect_equal(const Actual& actual, const Expected& expected,
+                  const char* actual_expression,
+                  const char* expected_expression, const char* file, int line) {
+  if (!(actual == expected)) {
+    ++failures;
+    std::cerr << file << ':' << line << ": expected " << actual_expression
+              << " == " << expected_expression << " (got " << actual << " vs "
+              << expected << ")\n";
+  }
+}
+
+#define CHECK(condition) expect((condition), #condition, __FILE__, __LINE__)
+#define CHECK_EQ(actual, expected) \
+  expect_equal((actual), (expected), #actual, #expected, __FILE__, __LINE__)
+
+class TempFile {
+ public:
+  explicit TempFile(const std::string& tag) : path_(temporary_path(tag)) {}
+  ~TempFile() {
+    std::error_code error;
+    std::filesystem::remove(path_, error);
+  }
+  TempFile(const TempFile&) = delete;
+  TempFile& operator=(const TempFile&) = delete;
+
+  const std::filesystem::path& path() const { return path_; }
+
+ private:
+  static std::filesystem::path temporary_path(const std::string& tag) {
+    static int serial = 0;
+    const std::string name =
+        "anchor-search-test-" + std::to_string(++serial) + '-' + tag + ".json";
+    return std::filesystem::temp_directory_path() / name;
+  }
+
+  std::filesystem::path path_;
+};
+
+void write_text(const std::filesystem::path& path, const std::string& text) {
+  std::ofstream output(path);
+  output << text;
+  if (!output) {
+    ++failures;
+    std::cerr << "cannot write " << path << '\n';
+  }
+}
+
+std::string map_json(int width, int height,
+                     const std::vector<std::pair<int, int>>& starts,
+                     const std::vector<std::pair<int, int>>& targets,
+                     const std::vector<std::pair<int, int>>& elevated = {}) {
+  std::vector<float> tiles(static_cast<std::size_t>(width) * height, kGround);
+  for (const auto& [x, y] : elevated) {
+    tiles[static_cast<std::size_t>(y) * width + x] = kElevated;
+  }
+  for (const auto& [x, y] : starts) {
+    tiles[static_cast<std::size_t>(y) * width + x] = kStart;
+  }
+  for (const auto& [x, y] : targets) {
+    tiles[static_cast<std::size_t>(y) * width + x] = kTarget;
+  }
+
+  nlohmann::json layer;
+  layer["name"] = "test";
+  layer["data"] = tiles;
+  nlohmann::json document;
+  document["layers"] = nlohmann::json::array();
+  document["layers"].push_back(layer);
+  return document.dump();
+}
+
+std::unique_ptr<World> load_world(const std::filesystem::path& path) {
+  std::stringstream error;
+  std::unique_ptr<World> world(WorldFactory::createWorld(path.string(), error));
+  if (!world) {
+    ++failures;
+    std::cerr << "cannot load " << path << ": " << error.str() << '\n';
+  }
+  return world;
+}
+
+std::unique_ptr<World> make_world(
+    const std::vector<std::pair<int, int>>& starts,
+    const std::vector<std::pair<int, int>>& targets,
+    const std::vector<std::pair<int, int>>& elevated,
+    const std::filesystem::path& path) {
+  write_text(path, map_json(32, 32, starts, targets, elevated));
+  return load_world(path);
+}
+
+void run_until_complete(SearchSimulation& simulation) {
+  std::size_t guard = 0;
+  while (!simulation.search_complete() && guard < kMaxPolls) {
+    simulation.step();
+    ++guard;
+  }
+  CHECK(guard < kMaxPolls);
+}
+
+void test_fresh_view() {
+  TempFile file("fresh");
+  auto world = make_world({{0, 0}}, {{0, 3}}, {}, file.path());
+  CHECK(world != nullptr);
+  SearchSimulation simulation(std::move(world), file.path().string());
+
+  CHECK_EQ(simulation.ticks(), 0);
+  CHECK_EQ(simulation.units(), std::size_t{1});
+  CHECK(!simulation.search_complete());
+  CHECK_EQ(simulation.found(), std::size_t{0});
+  CHECK_EQ(simulation.failed(), std::size_t{0});
+
+  const UnitSearchView& view = simulation.view(1);
+  CHECK(view.state == BattleUnit::State::Ready);
+  CHECK(view.open.empty());
+  CHECK(view.closed.empty());
+  CHECK_EQ(view.expanded.first, -1);
+  CHECK_EQ(view.expanded.second, -1);
+}
+
+void test_one_expansion_per_tick() {
+  TempFile file("tick");
+  auto world = make_world({{0, 0}}, {{0, 3}}, {}, file.path());
+  CHECK(world != nullptr);
+  SearchSimulation simulation(std::move(world), file.path().string());
+
+  simulation.step();
+  CHECK_EQ(simulation.ticks(), 1);
+  const UnitSearchView& view = simulation.view(1);
+  CHECK(view.state == BattleUnit::State::Searching);
+  CHECK_EQ(view.closed.size(), std::size_t{1});
+  CHECK_EQ(view.closed.front().x, 0);
+  CHECK_EQ(view.closed.front().y, 0);
+  CHECK_EQ(view.closed.front().g, 0);
+  CHECK_EQ(view.closed.front().parent_x, -1);
+  CHECK_EQ(view.expanded.first, 0);
+  CHECK_EQ(view.expanded.second, 0);
+  CHECK(!view.open.empty());
+  // Start's neighbours are (0,1) and (1,0); both are live open entries.
+  CHECK_EQ(view.open.size(), std::size_t{2});
+  CHECK_EQ(view.open.front().f, 3);
+  CHECK_EQ(view.open.front().x, 0);
+  CHECK_EQ(view.open.front().y, 1);
+  bool saw_one_zero = false;
+  for (const SearchOpenEntry& entry : view.open) {
+    CHECK(entry.g >= 0);
+    CHECK_EQ(entry.g + entry.h, entry.f);
+    if (entry.x == 0 && entry.y == 0) {
+      saw_one_zero = true;
+    }
+  }
+  CHECK(!saw_one_zero);
+
+  run_until_complete(simulation);
+  const UnitSearchView& done = simulation.view(1);
+  CHECK(done.state == BattleUnit::State::Moving);
+  CHECK_EQ(done.closed.size(), std::size_t{4});
+  CHECK_EQ(simulation.found(), std::size_t{1});
+  CHECK_EQ(simulation.failed(), std::size_t{0});
+  const std::vector<std::pair<int, int>>& history =
+      simulation.world().units.at(1).history();
+  CHECK_EQ(history.size(), std::size_t{4});
+  CHECK_EQ(history.front().first, 0);
+  CHECK_EQ(history.front().second, 0);
+  CHECK_EQ(history.back().first, 0);
+  CHECK_EQ(history.back().second, 3);
+}
+
+void test_no_path_fails() {
+  TempFile file("blocked");
+  std::vector<std::pair<int, int>> walls;
+  for (int dy = -1; dy <= 1; ++dy) {
+    for (int dx = -1; dx <= 1; ++dx) {
+      if (dx != 0 || dy != 0) {
+        walls.emplace_back(5 + dx, 5 + dy);
+      }
+    }
+  }
+  auto world = make_world({{0, 0}}, {{5, 5}}, walls, file.path());
+  CHECK(world != nullptr);
+  SearchSimulation simulation(std::move(world), file.path().string());
+
+  run_until_complete(simulation);
+  const UnitSearchView& view = simulation.view(1);
+  CHECK(view.state == BattleUnit::State::Failed);
+  CHECK(view.open.empty());
+  CHECK(!view.closed.empty());
+  CHECK_EQ(simulation.found(), std::size_t{0});
+  CHECK_EQ(simulation.failed(), std::size_t{1});
+}
+
+void test_selective_handoff() {
+  TempFile file("handoff");
+  auto world =
+      make_world({{0, 0}, {0, 10}}, {{0, 2}, {10, 10}}, {}, file.path());
+  CHECK(world != nullptr);
+  SearchSimulation simulation(std::move(world), file.path().string());
+
+  // Both units expand once per tick. Three ticks solve unit 1's 3-tile path;
+  // unit 2's target at (10,10) still needs many expansions.
+  simulation.step();
+  simulation.step();
+  simulation.step();
+  CHECK(simulation.view(1).state == BattleUnit::State::Moving);
+  CHECK(simulation.view(2).state == BattleUnit::State::Searching);
+  CHECK(!simulation.search_complete());
+
+  std::unique_ptr<World> handed = simulation.release_world();
+  CHECK(handed != nullptr);
+  CHECK(handed->units.at(1).state() == BattleUnit::State::Moving);
+  CHECK(handed->units.at(2).state() == BattleUnit::State::Failed);
+  const std::pair<int, int> start_2 = handed->units.at(2).position();
+
+  AnchorSimulation playback(std::move(handed));
+  CHECK(!playback.complete());
+  std::size_t guard = 0;
+  while (!playback.complete() && guard < kMaxPolls) {
+    playback.step();
+    ++guard;
+  }
+  CHECK(guard < kMaxPolls);
+
+  const World& result = playback.world();
+  CHECK(result.units.at(1).state() == BattleUnit::State::Finished);
+  CHECK_EQ(result.units.at(1).position().first, 0);
+  CHECK_EQ(result.units.at(1).position().second, 2);
+  CHECK(result.units.at(2).state() == BattleUnit::State::Failed);
+  CHECK_EQ(result.units.at(2).position().first, start_2.first);
+  CHECK_EQ(result.units.at(2).position().second, start_2.second);
+}
+
+void test_handoff_without_path() {
+  TempFile file("handoff-blocked");
+  std::vector<std::pair<int, int>> walls;
+  for (int dy = -1; dy <= 1; ++dy) {
+    for (int dx = -1; dx <= 1; ++dx) {
+      if (dx != 0 || dy != 0) {
+        walls.emplace_back(5 + dx, 5 + dy);
+      }
+    }
+  }
+  auto world = make_world({{0, 0}}, {{5, 5}}, walls, file.path());
+  CHECK(world != nullptr);
+  SearchSimulation simulation(std::move(world), file.path().string());
+  run_until_complete(simulation);
+
+  std::unique_ptr<World> handed = simulation.release_world();
+  CHECK(handed != nullptr);
+  const std::pair<int, int> start = handed->units.at(1).position();
+  AnchorSimulation playback(std::move(handed));
+  CHECK(playback.complete());
+  playback.step();
+  const World& result = playback.world();
+  CHECK(result.units.at(1).state() == BattleUnit::State::Failed);
+  CHECK_EQ(result.units.at(1).position().first, start.first);
+  CHECK_EQ(result.units.at(1).position().second, start.second);
+}
+
+void test_reset() {
+  TempFile file("reset");
+  auto world = make_world({{0, 0}}, {{0, 3}}, {}, file.path());
+  CHECK(world != nullptr);
+  SearchSimulation simulation(std::move(world), file.path().string());
+
+  simulation.step();
+  simulation.step();
+  CHECK_EQ(simulation.ticks(), 2);
+  CHECK_EQ(simulation.view(1).closed.size(), std::size_t{2});
+
+  CHECK(simulation.reset());
+  CHECK_EQ(simulation.ticks(), 0);
+  CHECK(!simulation.search_complete());
+  const UnitSearchView& view = simulation.view(1);
+  CHECK(view.state == BattleUnit::State::Ready);
+  CHECK(view.open.empty());
+  CHECK(view.closed.empty());
+  CHECK_EQ(simulation.world().units.at(1).position().first, 0);
+  CHECK_EQ(simulation.world().units.at(1).position().second, 0);
+}
+
+}  // namespace
+
+int main() {
+  test_fresh_view();
+  test_one_expansion_per_tick();
+  test_no_path_fails();
+  test_selective_handoff();
+  test_handoff_without_path();
+  test_reset();
+
+  if (failures != 0) {
+    std::cerr << failures << " check(s) failed\n";
+    return 1;
+  }
+  std::cout << "all search simulation tests passed\n";
+  return 0;
+}

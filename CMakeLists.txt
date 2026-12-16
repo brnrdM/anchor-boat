@@ -22,9 +22,10 @@ FetchContent_MakeAvailable(raylib)
 
 set(ANCHOR_BOAT_CORE src/core/world.cpp src/core/battle-units.cpp)
 set(ANCHOR_BOAT_SIMULATION src/frontend/anchor-simulation.cpp)
+set(ANCHOR_BOAT_SEARCH src/frontend/search-simulation.cpp)
 
 add_executable(anchor src/anchor.cpp ${ANCHOR_BOAT_SIMULATION}
-                             ${ANCHOR_BOAT_CORE})
+                             ${ANCHOR_BOAT_SEARCH} ${ANCHOR_BOAT_CORE})
 target_include_directories(anchor PRIVATE src)
 target_link_libraries(anchor PRIVATE raylib nlohmann_json::nlohmann_json)
 
@@ -76,5 +77,14 @@ else()
   target_link_libraries(anchor-simulation-tests PRIVATE
     nlohmann_json::nlohmann_json)
   add_test(NAME anchor-simulation COMMAND anchor-simulation-tests)
+
+  add_executable(anchor-search-simulation-tests
+    tests/search-simulation-test.cpp ${ANCHOR_BOAT_SEARCH}
+    ${ANCHOR_BOAT_SIMULATION} ${ANCHOR_BOAT_CORE})
+  target_include_directories(anchor-search-simulation-tests PRIVATE src)
+  target_link_libraries(anchor-search-simulation-tests PRIVATE
+    nlohmann_json::nlohmann_json)
+  add_test(NAME anchor-search-simulation
+           COMMAND anchor-search-simulation-tests)
 
 endif()
