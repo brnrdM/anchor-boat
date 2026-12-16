@@ -49,11 +49,6 @@ class BattleUnit {
   void fail();
 
   /**
-   * @brief Mark a searching unit as failed.
-   */
-  void abandon();
-
-  /**
    * @brief Get the current search state. @return State enum.
    */
   State state() const { return _state; }

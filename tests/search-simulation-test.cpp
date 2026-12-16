@@ -22,7 +22,8 @@
  *  - Filtered open list has g/h/f and never contains closed tiles
  *  - A solved unit holds the shortest path in history and leaves the search
  *  - A map with no path fails the search
- *  - Handoff: solved units animate, searching units are abandoned and stay put
+ *  - Handoff finishes remaining searches; solved units animate, no-path units stay
+ *  - Handoff at tick 0 solves paths before playback
  *  - Handoff with no path: playback is complete immediately
  *  - Reset clears ticks, lists, and unit state
  */
@@ -243,8 +244,7 @@ void test_selective_handoff() {
   CHECK(world != nullptr);
   SearchSimulation simulation(std::move(world), file.path().string());
 
-  // Both units expand once per tick. Three ticks solve unit 1's 3-tile path;
-  // unit 2's target at (10,10) still needs many expansions.
+  // Three ticks solve unit 1's 3-tile path; unit 2 still needs expansions.
   simulation.step();
   simulation.step();
   simulation.step();
@@ -255,8 +255,7 @@ void test_selective_handoff() {
   std::unique_ptr<World> handed = simulation.release_world();
   CHECK(handed != nullptr);
   CHECK(handed->units.at(1).state() == BattleUnit::State::Moving);
-  CHECK(handed->units.at(2).state() == BattleUnit::State::Failed);
-  const std::pair<int, int> start_2 = handed->units.at(2).position();
+  CHECK(handed->units.at(2).state() == BattleUnit::State::Moving);
 
   AnchorSimulation playback(std::move(handed));
   CHECK(!playback.complete());
@@ -271,9 +270,34 @@ void test_selective_handoff() {
   CHECK(result.units.at(1).state() == BattleUnit::State::Finished);
   CHECK_EQ(result.units.at(1).position().first, 0);
   CHECK_EQ(result.units.at(1).position().second, 2);
-  CHECK(result.units.at(2).state() == BattleUnit::State::Failed);
-  CHECK_EQ(result.units.at(2).position().first, start_2.first);
-  CHECK_EQ(result.units.at(2).position().second, start_2.second);
+  CHECK(result.units.at(2).state() == BattleUnit::State::Finished);
+  CHECK_EQ(result.units.at(2).position().first, 10);
+  CHECK_EQ(result.units.at(2).position().second, 10);
+}
+
+void test_handoff_at_start() {
+  TempFile file("handoff-start");
+  auto world = make_world({{0, 0}}, {{0, 3}}, {}, file.path());
+  CHECK(world != nullptr);
+  SearchSimulation simulation(std::move(world), file.path().string());
+
+  std::unique_ptr<World> handed = simulation.release_world();
+  CHECK(handed != nullptr);
+  CHECK(handed->units.at(1).state() == BattleUnit::State::Moving);
+
+  AnchorSimulation playback(std::move(handed));
+  CHECK(!playback.complete());
+  std::size_t guard = 0;
+  while (!playback.complete() && guard < kMaxPolls) {
+    playback.step();
+    ++guard;
+  }
+  CHECK(guard < kMaxPolls);
+
+  const World& result = playback.world();
+  CHECK(result.units.at(1).state() == BattleUnit::State::Finished);
+  CHECK_EQ(result.units.at(1).position().first, 0);
+  CHECK_EQ(result.units.at(1).position().second, 3);
 }
 
 void test_handoff_without_path() {
@@ -332,6 +356,7 @@ int main() {
   test_one_expansion_per_tick();
   test_no_path_fails();
   test_selective_handoff();
+  test_handoff_at_start();
   test_handoff_without_path();
   test_reset();
 

@@ -62,8 +62,14 @@ std::size_t SearchSimulation::failed() const {
 
 std::unique_ptr<World> SearchSimulation::release_world() {
   if (world_ != nullptr) {
-    for (auto& [id, unit] : world_->units) {
-      unit.abandon();
+    TerrainGrid* terrain = world_->terrain();
+    while (!search_complete()) {
+      for (auto& [id, unit] : world_->units) {
+        if (unit.state() == BattleUnit::State::Ready ||
+            unit.state() == BattleUnit::State::Searching) {
+          unit.step_algorithm(*terrain);
+        }
+      }
     }
   }
   return std::move(world_);

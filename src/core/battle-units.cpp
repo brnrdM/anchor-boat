@@ -150,12 +150,6 @@ void BattleUnit::fail() {
   }
 }
 
-void BattleUnit::abandon() {
-  if (_state == State::Ready || _state == State::Searching) {
-    _state = State::Failed;
-  }
-}
-
 bool BattleUnit::closed_at(int x, int y) const {
   if (x < 0 || y < 0 || x >= _width) {
     return false;
