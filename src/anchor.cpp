@@ -9,6 +9,7 @@
 #include <sstream>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <raylib.h>
 
@@ -19,14 +20,24 @@
 #include "core/world.hpp"
 #include "frontend/anchor-playback.hpp"
 #include "frontend/anchor-simulation.hpp"
+#include "frontend/search-simulation.hpp"
 
 namespace {
 
-constexpr int kWindowWidth = 960;
+constexpr int kWindowWidth = 1280;
 constexpr int kWindowHeight = 960;
 constexpr int kBarHeight = 48;
-// Right edge of the bottom-left buttons, so status text does not overlap them.
+constexpr int kPanelWidth = 340;
+constexpr int kPanelPadding = 12;
+constexpr int kTableFontSize = 13;
+constexpr int kRowHeight = 20;
+constexpr int kOpenListTop = 176;
+constexpr int kOpenListRows = 11;
+constexpr int kClosedListTop = 438;
+constexpr int kClosedListRows = 22;
+// Right edges of the bottom-left buttons, so status text does not overlap them.
 constexpr int kControlsRight = 469;
+constexpr int kSimControlsRight = 720;
 constexpr int kUiFontSize = 19;
 constexpr int kFontBakeSize = 32;
 
@@ -46,21 +57,29 @@ Font load_ui_font() {
 }
 
 constexpr Color kBackground{14, 16, 20, 255};
+constexpr Color kPanelBackground{18, 20, 25, 255};
+constexpr Color kPanelBorder{40, 44, 52, 255};
 constexpr Color kGroundColor{28, 31, 38, 255};
 constexpr Color kElevatedColor{78, 82, 94, 255};
 constexpr Color kGridColor{18, 20, 24, 255};
 constexpr Color kStartColor{80, 210, 110, 255};
 constexpr Color kTargetColor{230, 80, 70, 255};
 constexpr Color kFailedColor{130, 130, 130, 255};
+constexpr Color kButtonFill{44, 48, 56, 255};
+constexpr Color kButtonHover{70, 74, 84, 255};
+constexpr Color kButtonBorder{90, 94, 104, 255};
 constexpr Color kUnitColors[] = {
     {230, 90, 70, 255},  {70, 150, 230, 255},  {90, 200, 110, 255},
     {230, 190, 70, 255}, {170, 110, 230, 255}, {70, 210, 200, 255},
 };
-constexpr int kUnitColorCount = sizeof(kUnitColors) / sizeof(kUnitColors[0]);
+constexpr int kUnitColorCount =
+    static_cast<int>(sizeof(kUnitColors) / sizeof(kUnitColors[0]));
 
 struct Options {
   std::string input_file;
 };
+
+enum class Mode { Simulate, Playback };
 
 void print_usage(const char* program) {
   std::cout << "Usage: " << program << " --json <file>\n\n"
@@ -120,11 +139,12 @@ struct View {
   int top;
 };
 
-View compute_view(const TerrainGrid& terrain) {
+View compute_view(const TerrainGrid& terrain, int right_inset) {
+  const int usable_width = GetScreenWidth() - right_inset;
   const int usable_height = GetScreenHeight() - kBarHeight;
-  const int tile = std::max(1, std::min(GetScreenWidth() / terrain.tile_width,
+  const int tile = std::max(1, std::min(usable_width / terrain.tile_width,
                                         usable_height / terrain.tile_height));
-  return {tile, (GetScreenWidth() - tile * terrain.tile_width) / 2,
+  return {tile, (usable_width - tile * terrain.tile_width) / 2,
           (usable_height - tile * terrain.tile_height) / 2};
 }
 
@@ -199,6 +219,76 @@ void draw_units(const World& world, const View& view) {
   }
 }
 
+const char* search_state_label(BattleUnit::State state) {
+  switch (state) {
+    case BattleUnit::State::Ready:
+      return "ready";
+    case BattleUnit::State::Searching:
+      return "searching";
+    case BattleUnit::State::Moving:
+    case BattleUnit::State::Finished:
+      return "found";
+    case BattleUnit::State::Failed:
+      return "failed";
+  }
+  return "unknown";
+}
+
+void draw_search_overlay(const BattleUnit& unit, const UnitSearchView& search,
+                         int unit_id, const View& view,
+                         std::pair<int, int> hovered) {
+  const Color color = unit_color(unit_id, search.state);
+
+  for (const SearchClosedEntry& entry : search.closed) {
+    DrawRectangleRec(tile_rect(view, entry.x, entry.y), Fade(color, 0.22f));
+  }
+  const float parent_width = std::max(1.0f, view.tile * 0.05f);
+  for (const SearchClosedEntry& entry : search.closed) {
+    if (entry.parent_x < 0 || entry.parent_y < 0) {
+      continue;
+    }
+    DrawLineEx(tile_center(view, entry.x, entry.y),
+               tile_center(view, entry.parent_x, entry.parent_y), parent_width,
+               Fade(color, 0.5f));
+  }
+
+  const float inset = std::max(2.0f, view.tile * 0.1f);
+  for (const SearchOpenEntry& entry : search.open) {
+    Rectangle rect = tile_rect(view, entry.x, entry.y);
+    rect.x += inset;
+    rect.y += inset;
+    rect.width -= 2 * inset;
+    rect.height -= 2 * inset;
+    DrawRectangleLinesEx(rect, 2.0f, Fade(color, 0.95f));
+  }
+
+  if (search.expanded.first >= 0) {
+    std::vector<std::pair<int, int>> path;
+    std::pair<int, int> current = search.expanded;
+    std::size_t guard = 0;
+    while (current.first >= 0 &&
+           guard++ < unit.history().size() + search.closed.size() + 1) {
+      path.push_back(current);
+      current = unit.parent_at(current.first, current.second);
+    }
+    const float path_width = std::max(2.0f, view.tile * 0.08f);
+    for (std::size_t i = 1; i < path.size(); ++i) {
+      DrawLineEx(tile_center(view, path[i - 1].first, path[i - 1].second),
+                 tile_center(view, path[i].first, path[i].second), path_width,
+                 Fade(color, 0.95f));
+    }
+    const Vector2 center =
+        tile_center(view, search.expanded.first, search.expanded.second);
+    DrawCircleV(center, view.tile * 0.16f, RAYWHITE);
+    DrawCircleLinesV(center, view.tile * 0.24f, color);
+  }
+
+  if (hovered.first >= 0 && hovered.second >= 0) {
+    DrawRectangleLinesEx(tile_rect(view, hovered.first, hovered.second), 2.0f,
+                         RAYWHITE);
+  }
+}
+
 void draw_status(const AnchorSimulation& simulation, const UiState& ui,
                  const Font& font) {
   const char* label =
@@ -241,6 +331,32 @@ ControlsLayout controls_layout() {
   return {pause, step, speed, slower, faster, quit};
 }
 
+struct SimulateLayout {
+  Rectangle skip;
+  Rectangle pause;
+  Rectangle step;
+  Rectangle reset;
+  Rectangle speed;
+  Rectangle slower;
+  Rectangle faster;
+  Rectangle quit;
+};
+
+SimulateLayout simulate_layout() {
+  const float y = GetScreenHeight() - kBarHeight + 8;
+  const float height = kBarHeight - 16;
+  Rectangle skip{10, y, 165, height};
+  Rectangle pause{skip.x + skip.width + 8, y, 100, height};
+  Rectangle step{pause.x + pause.width + 8, y, 70, height};
+  Rectangle reset{step.x + step.width + 8, y, 70, height};
+  Rectangle speed{reset.x + reset.width + 8, y, 195, height};
+  Rectangle faster{speed.x + speed.width - 8 - 30, speed.y + 3, 30,
+                   speed.height - 6};
+  Rectangle slower{faster.x - 4 - 30, speed.y + 3, 30, speed.height - 6};
+  Rectangle quit{speed.x + speed.width + 8, y, 70, height};
+  return {skip, pause, step, reset, speed, slower, faster, quit};
+}
+
 bool clicked(Rectangle rect, bool enabled) {
   return enabled && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
          CheckCollisionPointRec(GetMousePosition(), rect);
@@ -250,11 +366,9 @@ void draw_button(Rectangle rect, const char* label, bool enabled,
                  const Font& font) {
   const bool hovered =
       enabled && CheckCollisionPointRec(GetMousePosition(), rect);
-  DrawRectangleRec(rect, enabled ? (hovered ? Color{70, 74, 84, 255}
-                                            : Color{44, 48, 56, 255})
+  DrawRectangleRec(rect, enabled ? (hovered ? kButtonHover : kButtonFill)
                                  : Color{30, 32, 38, 255});
-  DrawRectangleLinesEx(rect, 1.0f,
-                       hovered ? RAYWHITE : Color{90, 94, 104, 255});
+  DrawRectangleLinesEx(rect, 1.0f, hovered ? RAYWHITE : kButtonBorder);
   const float width = MeasureTextEx(font, label, kUiFontSize, 0).x;
   DrawTextEx(font, label,
              Vector2{rect.x + (rect.width - width) / 2,
@@ -262,25 +376,24 @@ void draw_button(Rectangle rect, const char* label, bool enabled,
              kUiFontSize, 0, enabled ? RAYWHITE : GRAY);
 }
 
-void draw_speed_group(const ControlsLayout& layout, const UiState& ui,
-                      const Font& font) {
-  const bool hovered = CheckCollisionPointRec(GetMousePosition(), layout.speed);
-  DrawRectangleRec(layout.speed, Color{26, 28, 34, 255});
-  DrawRectangleLinesEx(layout.speed, 1.0f,
-                       hovered ? RAYWHITE : Color{90, 94, 104, 255});
+void draw_speed_group(Rectangle group, Rectangle slower, Rectangle faster,
+                      const UiState& ui, const Font& font) {
+  const bool hovered = CheckCollisionPointRec(GetMousePosition(), group);
+  DrawRectangleRec(group, Color{26, 28, 34, 255});
+  DrawRectangleLinesEx(group, 1.0f, hovered ? RAYWHITE : kButtonBorder);
 
-  const float text_y = layout.speed.y + (layout.speed.height - kUiFontSize) / 2;
-  DrawTextEx(font, "Speed", Vector2{layout.speed.x + 8, text_y}, kUiFontSize, 0,
+  const float text_y = group.y + (group.height - kUiFontSize) / 2;
+  DrawTextEx(font, "Speed", Vector2{group.x + 8, text_y}, kUiFontSize, 0,
              LIGHTGRAY);
 
   char rate[16];
   std::snprintf(rate, sizeof rate, "%d/s", ui.ticks_per_second);
   const float label_width = MeasureTextEx(font, "Speed", kUiFontSize, 0).x;
-  DrawTextEx(font, rate, Vector2{layout.speed.x + 8 + label_width + 8, text_y},
+  DrawTextEx(font, rate, Vector2{group.x + 8 + label_width + 8, text_y},
              kUiFontSize, 0, RAYWHITE);
 
-  draw_button(layout.slower, "-", true, font);
-  draw_button(layout.faster, "+", true, font);
+  draw_button(slower, "-", true, font);
+  draw_button(faster, "+", true, font);
 }
 
 void draw_controls(const AnchorSimulation& simulation, const UiState& ui,
@@ -293,8 +406,294 @@ void draw_controls(const AnchorSimulation& simulation, const UiState& ui,
   draw_button(layout.pause, ui.playback == Playback::Running ? "Pause" : "Run",
               !complete, font);
   draw_button(layout.step, "Step", !complete, font);
-  draw_speed_group(layout, ui, font);
+  draw_speed_group(layout.speed, layout.slower, layout.faster, ui, font);
   draw_button(layout.quit, "Quit", true, font);
+}
+
+Rectangle panel_rect() {
+  return {static_cast<float>(GetScreenWidth() - kPanelWidth), 0,
+          static_cast<float>(kPanelWidth),
+          static_cast<float>(GetScreenHeight() - kBarHeight)};
+}
+
+Rectangle open_list_rect() {
+  const Rectangle panel = panel_rect();
+  return {panel.x + kPanelPadding, static_cast<float>(kOpenListTop),
+          panel.width - 2 * kPanelPadding,
+          kOpenListRows * static_cast<float>(kRowHeight)};
+}
+
+Rectangle closed_list_rect() {
+  const Rectangle panel = panel_rect();
+  return {panel.x + kPanelPadding, static_cast<float>(kClosedListTop),
+          panel.width - 2 * kPanelPadding,
+          kClosedListRows * static_cast<float>(kRowHeight)};
+}
+
+std::vector<std::pair<int, Rectangle>> unit_chip_rects(const World& world) {
+  std::vector<std::pair<int, Rectangle>> chips;
+  const Rectangle panel = panel_rect();
+  int index = 0;
+  for (const auto& [id, unit] : world.units) {
+    const float x =
+        panel.x + kPanelPadding + static_cast<float>((index % 6) * 40);
+    const float y = 42.0f + static_cast<float>((index / 6) * 32);
+    chips.emplace_back(id, Rectangle{x, y, 34, 26});
+    ++index;
+  }
+  return chips;
+}
+
+int hovered_row(Rectangle list, int scroll, std::size_t count) {
+  if (!CheckCollisionPointRec(GetMousePosition(), list)) {
+    return -1;
+  }
+  const int row =
+      static_cast<int>((GetMousePosition().y - list.y) / kRowHeight) + scroll;
+  return row >= 0 && static_cast<std::size_t>(row) < count ? row : -1;
+}
+
+std::pair<int, int> hovered_search_tile(const UnitSearchView& search,
+                                        int open_scroll, int closed_scroll) {
+  const int open_row =
+      hovered_row(open_list_rect(), open_scroll, search.open.size());
+  if (open_row >= 0) {
+    return {search.open[static_cast<std::size_t>(open_row)].x,
+            search.open[static_cast<std::size_t>(open_row)].y};
+  }
+
+  const int closed_row =
+      hovered_row(closed_list_rect(), closed_scroll, search.closed.size());
+  if (closed_row >= 0) {
+    const std::size_t index =
+        search.closed.size() - 1 -
+        static_cast<std::size_t>(closed_scroll + closed_row);
+    return {search.closed[index].x, search.closed[index].y};
+  }
+  return {-1, -1};
+}
+
+void draw_unit_chips(const World& world, int selected, const Font& font) {
+  for (const auto& [id, rect] : unit_chip_rects(world)) {
+    const auto unit = world.units.find(id);
+    if (unit == world.units.end()) {
+      continue;
+    }
+    const Color color = unit_color(id, unit->second.state());
+    const bool is_selected = id == selected;
+    DrawRectangleRec(rect,
+                     is_selected ? Fade(color, 0.9f) : Color{30, 32, 38, 255});
+    DrawRectangleLinesEx(rect, 1.0f,
+                         is_selected ? RAYWHITE : Fade(color, 0.6f));
+    char label[8];
+    std::snprintf(label, sizeof label, "%d", id);
+    const float width = MeasureTextEx(font, label, kTableFontSize, 0).x;
+    DrawTextEx(font, label,
+               Vector2{rect.x + (rect.width - width) / 2,
+                       rect.y + (rect.height - kTableFontSize) / 2},
+               kTableFontSize, 0, RAYWHITE);
+  }
+}
+
+void draw_sidebar(const SearchSimulation& simulation, int selected,
+                  int open_scroll, int closed_scroll, const Font& font) {
+  const Rectangle panel = panel_rect();
+  DrawRectangleRec(panel, kPanelBackground);
+  DrawRectangleLinesEx(panel, 1.0f, kPanelBorder);
+
+  const float left = panel.x + kPanelPadding;
+  DrawTextEx(font, "Simulate", Vector2{left, 10.0f}, kUiFontSize, 0, RAYWHITE);
+  draw_unit_chips(simulation.world(), selected, font);
+
+  const UnitSearchView& search = simulation.view(selected);
+  char line[160];
+
+  std::snprintf(line, sizeof line, "tick %d  %s", simulation.ticks(),
+                search_state_label(search.state));
+  DrawTextEx(font, line, Vector2{left, 84.0f}, kTableFontSize, 0, LIGHTGRAY);
+
+  std::snprintf(line, sizeof line, "open %zu  visited %zu", search.open.size(),
+                search.closed.size());
+  DrawTextEx(font, line, Vector2{left, 104.0f}, kTableFontSize, 0, LIGHTGRAY);
+
+  const bool has_path = search.state == BattleUnit::State::Moving ||
+                        search.state == BattleUnit::State::Finished;
+  if (has_path) {
+    std::snprintf(line, sizeof line, "path %zu",
+                  simulation.world().units.at(selected).history().size());
+  } else {
+    std::snprintf(line, sizeof line, "path -");
+  }
+  DrawTextEx(font, line, Vector2{left, 124.0f}, kTableFontSize, 0, LIGHTGRAY);
+
+  DrawLineEx(Vector2{left, 148.0f},
+             Vector2{panel.x + panel.width - kPanelPadding, 148.0f}, 1.0f,
+             kPanelBorder);
+
+  std::snprintf(line, sizeof line, "Open (%zu)", search.open.size());
+  DrawTextEx(font, line, Vector2{left, 154.0f}, kTableFontSize + 2, 0,
+             RAYWHITE);
+  if (!search.open.empty()) {
+    std::snprintf(line, sizeof line, "next f %d", search.open.front().f);
+    const float width = MeasureTextEx(font, line, kTableFontSize, 0).x;
+    DrawTextEx(font, line,
+               Vector2{panel.x + panel.width - kPanelPadding - width, 156.0f},
+               kTableFontSize, 0, LIGHTGRAY);
+  }
+
+  const Rectangle open_list = open_list_rect();
+  BeginScissorMode(static_cast<int>(open_list.x), static_cast<int>(open_list.y),
+                   static_cast<int>(open_list.width),
+                   static_cast<int>(open_list.height));
+  const int open_visible =
+      std::min(kOpenListRows, static_cast<int>(search.open.size()));
+  const int open_hover =
+      hovered_row(open_list, open_scroll, search.open.size());
+  for (int row = 0; row < open_visible; ++row) {
+    const int index = open_scroll + row;
+    if (index >= static_cast<int>(search.open.size())) {
+      break;
+    }
+    const SearchOpenEntry& entry = search.open[static_cast<std::size_t>(index)];
+    Rectangle rect{open_list.x, open_list.y + row * kRowHeight, open_list.width,
+                   static_cast<float>(kRowHeight)};
+    if (index == 0) {
+      DrawRectangleRec(rect, Fade(RAYWHITE, 0.08f));
+    } else if (index == open_hover) {
+      DrawRectangleRec(rect, Fade(RAYWHITE, 0.05f));
+    }
+    std::snprintf(line, sizeof line, "%d,%d  g %d  h %d  f %d", entry.x,
+                  entry.y, entry.g, entry.h, entry.f);
+    DrawTextEx(font, line, Vector2{rect.x + 4, rect.y + 3.0f}, kTableFontSize,
+               0, index == 0 ? RAYWHITE : LIGHTGRAY);
+  }
+  EndScissorMode();
+
+  DrawLineEx(Vector2{left, 406.0f},
+             Vector2{panel.x + panel.width - kPanelPadding, 406.0f}, 1.0f,
+             kPanelBorder);
+
+  std::snprintf(line, sizeof line, "Closed (%zu)", search.closed.size());
+  DrawTextEx(font, line, Vector2{left, 412.0f}, kTableFontSize + 2, 0,
+             RAYWHITE);
+
+  const Rectangle closed_list = closed_list_rect();
+  BeginScissorMode(static_cast<int>(closed_list.x),
+                   static_cast<int>(closed_list.y),
+                   static_cast<int>(closed_list.width),
+                   static_cast<int>(closed_list.height));
+  const int closed_visible =
+      std::min(kClosedListRows, static_cast<int>(search.closed.size()));
+  const int closed_hover =
+      hovered_row(closed_list, closed_scroll, search.closed.size());
+  for (int row = 0; row < closed_visible; ++row) {
+    const int display = closed_scroll + row;
+    if (display >= static_cast<int>(search.closed.size())) {
+      break;
+    }
+    const std::size_t index =
+        search.closed.size() - 1 - static_cast<std::size_t>(display);
+    const SearchClosedEntry& entry = search.closed[index];
+    Rectangle rect{closed_list.x, closed_list.y + row * kRowHeight,
+                   closed_list.width, static_cast<float>(kRowHeight)};
+    if (display == closed_hover) {
+      DrawRectangleRec(rect, Fade(RAYWHITE, 0.05f));
+    }
+    if (entry.parent_x >= 0) {
+      std::snprintf(line, sizeof line, "%d,%d  g %d  from %d,%d", entry.x,
+                    entry.y, entry.g, entry.parent_x, entry.parent_y);
+    } else {
+      std::snprintf(line, sizeof line, "%d,%d  g %d  start", entry.x, entry.y,
+                    entry.g);
+    }
+    DrawTextEx(font, line, Vector2{rect.x + 4, rect.y + 3.0f}, kTableFontSize,
+               0, display == 0 ? RAYWHITE : LIGHTGRAY);
+  }
+  EndScissorMode();
+
+  const auto unit = simulation.world().units.find(selected);
+  const Color legend_color = unit == simulation.world().units.end()
+                                 ? RAYWHITE
+                                 : unit_color(selected, unit->second.state());
+  const float legend_y = panel.y + panel.height - 24.0f;
+  float x = left;
+  DrawRectangleRec(Rectangle{x, legend_y + 3.0f, 10.0f, 10.0f},
+                   Fade(legend_color, 0.3f));
+  x += 14.0f;
+  DrawTextEx(font, "visited", Vector2{x, legend_y}, kTableFontSize, 0,
+             LIGHTGRAY);
+  x += MeasureTextEx(font, "visited", kTableFontSize, 0).x + 10.0f;
+
+  DrawRectangleLinesEx(Rectangle{x, legend_y + 2.0f, 10.0f, 10.0f}, 1.0f,
+                       Fade(legend_color, 0.95f));
+  x += 14.0f;
+  DrawTextEx(font, "frontier", Vector2{x, legend_y}, kTableFontSize, 0,
+             LIGHTGRAY);
+  x += MeasureTextEx(font, "frontier", kTableFontSize, 0).x + 10.0f;
+
+  DrawCircleV(Vector2{x + 5.0f, legend_y + 7.0f}, 4.0f, legend_color);
+  x += 12.0f;
+  DrawTextEx(font, "expanded", Vector2{x, legend_y}, kTableFontSize, 0,
+             LIGHTGRAY);
+}
+
+void draw_search_status(const SearchSimulation& simulation, int selected,
+                        const Font& font) {
+  const UnitSearchView& search = simulation.view(selected);
+  const int last_g = search.closed.empty() ? -1 : search.closed.back().g;
+
+  char status[256];
+  std::snprintf(status, sizeof status,
+                "tick %d  expand %zu  open %zu  node (%d,%d)  g %d  %s",
+                simulation.ticks(), search.closed.size(), search.open.size(),
+                search.expanded.first, search.expanded.second, last_g,
+                search_state_label(search.state));
+
+  const int x = std::max(
+      kSimControlsRight + 10,
+      GetScreenWidth() -
+          static_cast<int>(MeasureTextEx(font, status, kUiFontSize, 0).x) - 10);
+  const int y = GetScreenHeight() - (kBarHeight + kUiFontSize) / 2;
+  DrawTextEx(font, status,
+             Vector2{static_cast<float>(x), static_cast<float>(y)}, kUiFontSize,
+             0, RAYWHITE);
+}
+
+void draw_simulate_controls(const SearchSimulation& simulation, int selected,
+                            const UiState& ui, const Font& font) {
+  const bool complete = simulation.search_complete();
+  const SimulateLayout layout = simulate_layout();
+
+  DrawRectangle(0, GetScreenHeight() - kBarHeight, GetScreenWidth(), kBarHeight,
+                Color{0, 0, 0, 170});
+  draw_button(layout.skip, "Skip to playback", true, font);
+  draw_button(layout.pause, ui.playback == Playback::Running ? "Pause" : "Run",
+              !complete, font);
+  draw_button(layout.step, "Step", !complete, font);
+  draw_button(layout.reset, "Reset", true, font);
+  draw_speed_group(layout.speed, layout.slower, layout.faster, ui, font);
+  draw_button(layout.quit, "Quit", true, font);
+  draw_search_status(simulation, selected, font);
+}
+
+void advance_search(SearchSimulation& simulation, UiState& ui,
+                    double frame_seconds) {
+  if (ui.playback != Playback::Running || simulation.search_complete()) {
+    return;
+  }
+
+  ui.accumulator += frame_seconds;
+  const double period = 1.0 / ui.ticks_per_second;
+  int stepped = 0;
+  while (!simulation.search_complete() && ui.accumulator >= period &&
+         stepped < kMaxCatchUpTicks) {
+    simulation.step();
+    ui.accumulator -= period;
+    ++stepped;
+  }
+  if (stepped == kMaxCatchUpTicks) {
+    ui.accumulator = 0.0;  // drop backlog after a stall
+  }
 }
 
 class RaylibWindow {
@@ -317,10 +716,18 @@ class RaylibWindow {
 
 class AnchorApp {
  public:
-  explicit AnchorApp(std::unique_ptr<World> world)
-      : simulation_(std::move(world)),
-        window_(kWindowWidth, kWindowHeight, window_title(simulation_.world())),
-        font_(load_ui_font()) {}
+  AnchorApp(std::unique_ptr<World> world, std::string map_path, Mode mode)
+      : map_path_(std::move(map_path)),
+        window_(kWindowWidth, kWindowHeight, window_title(*world)),
+        font_(load_ui_font()),
+        mode_(mode),
+        selected_(world->units.empty() ? 0 : world->units.begin()->first) {
+    if (mode_ == Mode::Simulate) {
+      search_ = std::make_unique<SearchSimulation>(std::move(world), map_path_);
+    } else {
+      playback_ = std::make_unique<AnchorSimulation>(std::move(world));
+    }
+  }
 
   ~AnchorApp() {
     if (font_.texture.id != GetFontDefault().texture.id) {
@@ -331,7 +738,11 @@ class AnchorApp {
   int run() {
     while (!window_.should_close()) {
       const bool quit = handle_controls();
-      advance_playback(simulation_, ui_, GetFrameTime());
+      if (mode_ == Mode::Simulate) {
+        advance_search(*search_, ui_, GetFrameTime());
+      } else {
+        advance_playback(*playback_, ui_, GetFrameTime());
+      }
       draw();
       if (quit) {
 #ifdef ANCHOR_WEB_MAP
@@ -345,7 +756,14 @@ class AnchorApp {
 
  private:
   bool handle_controls() {
-    const bool complete = simulation_.complete();
+    if (mode_ == Mode::Simulate) {
+      return handle_simulate_controls();
+    }
+    return handle_playback_controls();
+  }
+
+  bool handle_playback_controls() {
+    const bool complete = playback_->complete();
     const ControlsLayout layout = controls_layout();
 
     if (clicked(layout.pause, !complete)) {
@@ -354,7 +772,7 @@ class AnchorApp {
       ui_.accumulator = 0.0;
     }
     if (clicked(layout.step, !complete)) {
-      simulation_.step();
+      playback_->step();
       ui_.accumulator = 0.0;
     }
     if (clicked(layout.slower, true)) {
@@ -366,22 +784,136 @@ class AnchorApp {
     return clicked(layout.quit, true);
   }
 
+  bool handle_simulate_controls() {
+    const bool complete = search_->search_complete();
+    const SimulateLayout layout = simulate_layout();
+
+    if (clicked(layout.skip, true)) {
+      handoff_to_playback();
+      return false;
+    }
+    if (clicked(layout.pause, !complete)) {
+      ui_.playback = ui_.playback == Playback::Paused ? Playback::Running
+                                                      : Playback::Paused;
+      ui_.accumulator = 0.0;
+    }
+    if (clicked(layout.step, !complete)) {
+      search_->step();
+      ui_.accumulator = 0.0;
+    }
+    if (clicked(layout.reset, true)) {
+      reset_search();
+    }
+    if (clicked(layout.slower, true)) {
+      ui_.change_speed(-1);
+    }
+    if (clicked(layout.faster, true)) {
+      ui_.change_speed(1);
+    }
+
+    for (const auto& [id, rect] : unit_chip_rects(search_->world())) {
+      if (clicked(rect, true)) {
+        selected_ = id;
+        open_scroll_ = 0;
+        closed_scroll_ = 0;
+      }
+    }
+
+    const float wheel = GetMouseWheelMove();
+    if (wheel != 0.0f) {
+      const UnitSearchView& view = search_->view(selected_);
+      const int step = static_cast<int>(wheel * 3.0f);
+      const Rectangle open_list = open_list_rect();
+      const Rectangle closed_list = closed_list_rect();
+      if (CheckCollisionPointRec(GetMousePosition(), open_list)) {
+        const int max_scroll =
+            std::max(0, static_cast<int>(view.open.size()) - kOpenListRows);
+        open_scroll_ = std::clamp(open_scroll_ - step, 0, max_scroll);
+      } else if (CheckCollisionPointRec(GetMousePosition(), closed_list)) {
+        const int max_scroll =
+            std::max(0, static_cast<int>(view.closed.size()) - kClosedListRows);
+        closed_scroll_ = std::clamp(closed_scroll_ - step, 0, max_scroll);
+      }
+    }
+
+    return clicked(layout.quit, true);
+  }
+
+  void reset_search() {
+    if (!search_->reset()) {
+      std::cerr << "failed to reload '" << map_path_ << "'\n";
+      return;
+    }
+    open_scroll_ = 0;
+    closed_scroll_ = 0;
+    ui_.accumulator = 0.0;
+  }
+
+  void handoff_to_playback() {
+    std::unique_ptr<World> world = search_->release_world();
+    playback_ = std::make_unique<AnchorSimulation>(std::move(world));
+    search_.reset();
+    mode_ = Mode::Playback;
+    ui_.playback = Playback::Paused;
+    ui_.accumulator = 0.0;
+  }
+
   void draw() const {
     BeginDrawing();
     ClearBackground(kBackground);
-    const TerrainGrid* terrain = simulation_.world().terrain();
-    const View view = compute_view(*terrain);
-    draw_terrain(*terrain, view);
-    draw_units(simulation_.world(), view);
-    draw_controls(simulation_, ui_, font_);
-    draw_status(simulation_, ui_, font_);
+    if (mode_ == Mode::Simulate) {
+      draw_simulate();
+    } else {
+      draw_playback();
+    }
     EndDrawing();
   }
 
-  AnchorSimulation simulation_;
+  void draw_playback() const {
+    const TerrainGrid* terrain = playback_->world().terrain();
+    const View view = compute_view(*terrain, 0);
+    draw_terrain(*terrain, view);
+    draw_units(playback_->world(), view);
+    draw_controls(*playback_, ui_, font_);
+    draw_status(*playback_, ui_, font_);
+  }
+
+  void draw_simulate() const {
+    const World& world = search_->world();
+    const TerrainGrid* terrain = world.terrain();
+    const View view = compute_view(*terrain, kPanelWidth);
+    draw_terrain(*terrain, view);
+
+    const UnitSearchView& search = search_->view(selected_);
+    const std::pair<int, int> hovered =
+        hovered_search_tile(search, open_scroll_, closed_scroll_);
+    const auto unit = world.units.find(selected_);
+    if (unit != world.units.end()) {
+      draw_search_overlay(unit->second, search, selected_, view, hovered);
+    }
+    draw_units(world, view);
+
+    const auto selected_unit = world.units.find(selected_);
+    if (selected_unit != world.units.end()) {
+      const std::pair<int, int> position = selected_unit->second.position();
+      DrawCircleLinesV(tile_center(view, position.first, position.second),
+                       view.tile * 0.42f, RAYWHITE);
+    }
+
+    draw_simulate_controls(*search_, selected_, ui_, font_);
+    draw_sidebar(*search_, selected_, open_scroll_, closed_scroll_, font_);
+  }
+
+  std::string map_path_;
   RaylibWindow window_;
-  UiState ui_;
   Font font_;
+  Mode mode_;
+  int selected_ = 0;
+  int open_scroll_ = 0;
+  int closed_scroll_ = 0;
+  std::unique_ptr<SearchSimulation> search_;
+  std::unique_ptr<AnchorSimulation> playback_;
+  UiState ui_;
 };
 
 }  // namespace
@@ -422,7 +954,10 @@ int main(int argc, char* argv[]) {
     if (window.anchorStarted)
       window.anchorStarted();
   });
+  constexpr Mode kInitialMode = Mode::Simulate;
+#else
+  constexpr Mode kInitialMode = Mode::Playback;
 #endif
-  AnchorApp app(std::move(world));
+  AnchorApp app(std::move(world), input_file, kInitialMode);
   return app.run();
 }

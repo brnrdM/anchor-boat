@@ -32,7 +32,7 @@ Serve `build-web/` and open `anchor.html`:
 python3 -m http.server -d build-web/ 8000
 ```
 
-It opens a home page: **Start** loads a local JSON map, and **Editor** is disabled for now. **Quit** returns to the home page.
+It opens a home page: **Start** loads a local JSON map into the Simulate page, and **Editor** is disabled for now. **Quit** returns to the home page.
 
 ## Run
 
@@ -56,14 +56,27 @@ bundled GLFW; no system raylib is needed.
 ./build/anchor --json tests/take_home_project_corrected.json
 ```
 
-Units are drawn as colored circles with a faint planned path. Start tiles are
-green, targets are red, and blocked (`3.0`) tiles are lighter. It starts
-paused. Bottom-left controls run/pause, step one tick, show and change the
-speed (1-60/s), and quit; the status line sits bottom-right.
+The web build opens on the **Simulate** page: A* expands one node per searching
+unit per tick. The grid overlays the visited tiles, the open frontier, parent
+links, and the current best path for the selected unit. The right column lists
+the live open queue (stale priority-queue duplicates filtered out) and the
+closed tiles in expansion order; unit chips switch units and the mouse wheel
+scrolls each list. Footer: Skip to playback, Run/Pause, Step, Reset, speed, and
+Quit.
 
-Unlike `anchor-boat`, which expands one A* node per poll, the front end solves
-every path before the first tick. Search is invisible in this UI,
-so the first tick already moves the units.
+**Skip to playback** moves the world to the **Playback** page: units with a
+found path animate it, units still searching are abandoned as failed and stay
+put. Playback starts paused with its own footer and status, and native `anchor`
+opens it directly from `--json`.
+
+Units are drawn as colored circles with a faint planned path. Start tiles are
+green, targets are red, and blocked (`3.0`) tiles are lighter. Playback
+bottom-left controls run/pause, step one tick, show and change the speed
+(1-60/s), and quit; the status line sits bottom-right.
+
+On the Playback page, unlike `anchor-boat`, which expands one A* node per poll,
+every path is solved before the first tick; in Simulate the search is the
+subject.
 
 ## Multiple units
 
@@ -104,6 +117,7 @@ the tile; the rest wait and may end as not reached.
 │   │   └── terrain.hpp             TerrainGrid tile data (header-only)
 │   └── frontend/               Headless playback, no raylib
 │       ├── anchor-simulation.hpp/.cpp  Headless playback; owns World; pre-solves
+│       ├── search-simulation.hpp/.cpp  Per-tick A* search stepper and views
 │       └── anchor-playback.hpp     Playback state, fixed-step timing, HUD status
 ├── notes/
 │   ├── architecture-decisions.md   Architecture and tradeoffs
@@ -116,7 +130,8 @@ the tile; the rest wait and may end as not reached.
     ├── multi_units_distinct.json         3 units, 3 targets
     ├── multi_units_common.json           3 units, 1 shared target
     ├── edge-cases-test.cpp               Domain and A* CTest suite
-    └── anchor-simulation-test.cpp         Front-end simulation/playback tests
+    ├── anchor-simulation-test.cpp         Front-end simulation/playback tests
+    └── search-simulation-test.cpp        Search stepper, snapshots, handoff tests
 ```
 
 `World` owns the single `TerrainGrid`; units live in `World::units` keyed by ID.
@@ -128,9 +143,10 @@ The `src` directory is the single include root, so includes read
 
 ## Unit-Tests
 
-The tests are two C++ executables registered with CTest:
-`anchor-boat-tests` covers domain and A* edge cases, and
-`anchor-simulation-tests` covers the front-end simulation and playback. They
+The tests are three C++ executables registered with CTest:
+`anchor-boat-tests` covers domain and A* edge cases,
+`anchor-simulation-tests` covers the front-end simulation and playback, and
+`anchor-search-simulation-tests` covers the search stepper and handoff. They
 generate temporary map fixtures at runtime, so no extra large JSON files are
 committed. Run them from the build directory after building:
 
