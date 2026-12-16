@@ -13,6 +13,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(json)
 
 set(ANCHOR_BOAT_CORE src/core/world.cpp src/core/battle-units.cpp)
+set(ANCHOR_BOAT_SIMULATION src/frontend/anchor-simulation.cpp)
 
 add_executable(anchor-boat src/main.cpp ${ANCHOR_BOAT_CORE})
 target_include_directories(anchor-boat PRIVATE src)
@@ -28,3 +29,13 @@ target_compile_definitions(
   ANCHOR_BOAT_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(anchor-boat-tests PRIVATE nlohmann_json::nlohmann_json)
 add_test(NAME anchor-boat-edge-cases COMMAND anchor-boat-tests)
+
+add_executable(anchor-simulation-tests
+  tests/anchor-simulation-test.cpp ${ANCHOR_BOAT_SIMULATION}
+  ${ANCHOR_BOAT_CORE})
+target_include_directories(anchor-simulation-tests PRIVATE src)
+target_compile_definitions(anchor-simulation-tests PRIVATE
+  ANCHOR_BOAT_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
+target_link_libraries(anchor-simulation-tests PRIVATE
+  nlohmann_json::nlohmann_json)
+add_test(NAME anchor-simulation COMMAND anchor-simulation-tests)
