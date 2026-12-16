@@ -43,6 +43,7 @@ BattleUnit::State BattleUnit::step_algorithm(const TerrainGrid& terrain) {
     return _state;
   }
   _closed[node_index] = true;
+  _last_expanded = {node.x, node.y};
 
   if (node.x == target_x && node.y == target_y) {
     reconstruct_path();
@@ -85,6 +86,7 @@ void BattleUnit::initialize_path_finding(const TerrainGrid& terrain) {
   _closed.assign(count, false);
   _open = {};
   _history.clear();
+  _last_expanded = {-1, -1};
   _path_index = 0;
 
   if (!terrain.is_walkable(pos_x, pos_y) ||
@@ -146,4 +148,69 @@ void BattleUnit::fail() {
   if (_state == State::Moving) {
     _state = State::Failed;
   }
+}
+
+void BattleUnit::abandon() {
+  if (_state == State::Ready || _state == State::Searching) {
+    _state = State::Failed;
+  }
+}
+
+bool BattleUnit::closed_at(int x, int y) const {
+  if (x < 0 || y < 0 || x >= _width) {
+    return false;
+  }
+  const int tile = index(x, y);
+  if (tile < 0 || static_cast<std::size_t>(tile) >= _closed.size()) {
+    return false;
+  }
+  return _closed[static_cast<std::size_t>(tile)];
+}
+
+int BattleUnit::g_at(int x, int y) const {
+  if (x < 0 || y < 0 || x >= _width) {
+    return -1;
+  }
+  const int tile = index(x, y);
+  if (tile < 0 || static_cast<std::size_t>(tile) >= _g.size()) {
+    return -1;
+  }
+  const int cost = _g[static_cast<std::size_t>(tile)];
+  return cost == kUnreachable ? -1 : cost;
+}
+
+std::pair<int, int> BattleUnit::parent_at(int x, int y) const {
+  if (x < 0 || y < 0 || x >= _width) {
+    return {-1, -1};
+  }
+  const int tile = index(x, y);
+  if (tile < 0 || static_cast<std::size_t>(tile) >= _parent.size()) {
+    return {-1, -1};
+  }
+  const int parent = _parent[static_cast<std::size_t>(tile)];
+  return parent < 0 ? std::pair<int, int>{-1, -1}
+                    : std::pair<int, int>{parent % _width, parent / _width};
+}
+
+std::vector<BattleUnit::OpenEntry> BattleUnit::frontier() const {
+  std::vector<OpenEntry> entries;
+  auto queue = _open;
+  while (!queue.empty()) {
+    const OpenNode node = queue.top();
+    queue.pop();
+    const int tile = index(node.x, node.y);
+    if (_closed[static_cast<std::size_t>(tile)]) {
+      continue;
+    }
+    const int g = _g[static_cast<std::size_t>(tile)];
+    if (g == kUnreachable) {
+      continue;
+    }
+    const int h = heuristic(node.x, node.y);
+    if (g + h != node.f) {
+      continue;  // stale entry from a higher-cost visit
+    }
+    entries.push_back({node.x, node.y, g, h, node.f});
+  }
+  return entries;
 }

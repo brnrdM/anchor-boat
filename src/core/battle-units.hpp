@@ -49,6 +49,11 @@ class BattleUnit {
   void fail();
 
   /**
+   * @brief Mark a searching unit as failed.
+   */
+  void abandon();
+
+  /**
    * @brief Get the current search state. @return State enum.
    */
   State state() const { return _state; }
@@ -57,6 +62,55 @@ class BattleUnit {
    * @brief Path from start to target, inclusive. @return Position list.
    */
   const std::vector<std::pair<int, int>>& history() const { return _history; }
+
+  /**
+   * @brief Target tile. @return (x, y).
+   */
+  std::pair<int, int> target() const { return {target_x, target_y}; }
+
+  /**
+   * @brief Last tile expanded by A*. @return (x, y), or (-1, -1) if none.
+   */
+  std::pair<int, int> last_expanded() const { return _last_expanded; }
+
+  /**
+   * @brief Whether A* has closed a tile.
+   * @param x Column.
+   * @param y Row.
+   * @return True for a closed, in-bounds tile.
+   */
+  bool closed_at(int x, int y) const;
+
+  /**
+   * @brief g cost stored for a tile.
+   * @param x Column.
+   * @param y Row.
+   * @return Cost, or -1 for an unknown or out-of-bounds tile.
+   */
+  int g_at(int x, int y) const;
+
+  /**
+   * @brief Parent link stored for a tile.
+   * @param x Column.
+   * @param y Row.
+   * @return Parent (x, y), or (-1, -1) if none.
+   */
+  std::pair<int, int> parent_at(int x, int y) const;
+
+  // A live open-list entry, already filtered of stale queue duplicates.
+  struct OpenEntry {
+    int x;
+    int y;
+    int g;
+    int h;
+    int f;
+  };
+
+  /**
+   * @brief Live open-list entries in pop order.
+   * @return Entries sorted as the priority queue pops them.
+   */
+  std::vector<OpenEntry> frontier() const;
 
  protected:
   int pos_x;
@@ -100,5 +154,6 @@ class BattleUnit {
   std::vector<bool> _closed;
   std::priority_queue<OpenNode, std::vector<OpenNode>, FartherFirst> _open;
   std::vector<std::pair<int, int>> _history;
+  std::pair<int, int> _last_expanded{-1, -1};
   State _state = State::Ready;
 };
