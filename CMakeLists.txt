@@ -12,12 +12,25 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(json)
 
+FetchContent_Declare(
+  raylib
+  URL https://github.com/raysan5/raylib/archive/refs/tags/6.2.tar.gz
+  URL_HASH SHA256=df7a13129b1bec9e73a6962efff170beba310ee6eab8f94cd000b7316b4db5ee
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(raylib)
+
 set(ANCHOR_BOAT_CORE src/core/world.cpp src/core/battle-units.cpp)
 set(ANCHOR_BOAT_SIMULATION src/frontend/anchor-simulation.cpp)
 
 add_executable(anchor-boat src/main.cpp ${ANCHOR_BOAT_CORE})
 target_include_directories(anchor-boat PRIVATE src)
 target_link_libraries(anchor-boat PRIVATE nlohmann_json::nlohmann_json)
+
+add_executable(anchor src/anchor.cpp ${ANCHOR_BOAT_SIMULATION}
+                             ${ANCHOR_BOAT_CORE})
+target_include_directories(anchor PRIVATE src)
+target_link_libraries(anchor PRIVATE raylib nlohmann_json::nlohmann_json)
 
 enable_testing()
 
