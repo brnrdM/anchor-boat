@@ -81,6 +81,20 @@
         scroll it.</li>
     </ul>
 
+    <h3>Scores g, h, and f</h3>
+    <p>These are A* scores shown for each open and closed tile:</p>
+    <ul>
+      <li><strong>g</strong>: moves from the start to this tile. Each step
+        costs 1.</li>
+      <li><strong>h</strong>: estimated moves from this tile to the target.
+        It ignores blocked tiles, so it can underestimate the remaining
+        cost.</li>
+      <li><strong>f</strong>: g + h. A* expands the open tile with the lowest f
+        first; ties break by row, then column.</li>
+    </ul>
+    <p>Closed rows show the g they were expanded with. Open rows also show h
+      and f, which explains why one tile is expanded before another.</p>
+
     <h3>Controls</h3>
     <ul>
       <li><strong>Skip to playback</strong> switches to the Playback page.</li>
