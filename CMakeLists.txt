@@ -32,10 +32,16 @@ target_link_libraries(anchor PRIVATE raylib nlohmann_json::nlohmann_json)
 if (EMSCRIPTEN)
   set_target_properties(anchor PROPERTIES SUFFIX ".html")
   target_compile_definitions(anchor PRIVATE
-    ANCHOR_WEB_MAP="/map.json")
+    ANCHOR_WEB_MAP="/map.json"
+    ANCHOR_FONT_PATH="/font.ttf")
+  set_property(TARGET anchor APPEND PROPERTY LINK_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/NotoSans-Regular.ttf")
   target_link_options(anchor PRIVATE
     -sASYNCIFY
     -sFORCE_FILESYSTEM=1
+    --preload-file
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/NotoSans-Regular.ttf@font.ttf"
     --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html")
   # Appended after raylib so its EXPORTED_RUNTIME_METHODS does not override ours.
   add_library(anchor-web-runtime INTERFACE)
@@ -43,6 +49,9 @@ if (EMSCRIPTEN)
     -sEXPORTED_RUNTIME_METHODS=ccall,callMain,FS)
   target_link_libraries(anchor PRIVATE anchor-web-runtime)
 else()
+  target_compile_definitions(anchor PRIVATE
+    ANCHOR_FONT_PATH="assets/NotoSans-Regular.ttf")
+
   add_executable(anchor-boat src/main.cpp ${ANCHOR_BOAT_CORE})
   target_include_directories(anchor-boat PRIVATE src)
   target_link_libraries(anchor-boat PRIVATE nlohmann_json::nlohmann_json)

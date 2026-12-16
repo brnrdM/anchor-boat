@@ -32,7 +32,7 @@ Serve `build-web/` and open `anchor.html`:
 python3 -m http.server -d build-web/ 8000
 ```
 
-It opens a home page: **Import** loads a local JSON map, and **Editor** is disabled for now. **Quit** returns to the home page.
+It opens a home page: **Start** loads a local JSON map, and **Editor** is disabled for now. **Quit** returns to the home page.
 
 ## Run
 
@@ -58,8 +58,8 @@ bundled GLFW; no system raylib is needed.
 
 Units are drawn as colored circles with a faint planned path. Start tiles are
 green, targets are red, and blocked (`3.0`) tiles are lighter. It starts
-paused. Bottom-left buttons run/pause, step one tick, change the tick rate
-(1-60/s), and quit; the status line sits bottom-right.
+paused. Bottom-left controls run/pause, step one tick, show and change the
+speed (1-60/s), and quit; the status line sits bottom-right.
 
 Unlike `anchor-boat`, which expands one A* node per poll, the front end solves
 every path before the first tick. Search is invisible in this UI,
@@ -92,6 +92,9 @@ the tile; the rest wait and may end as not reached.
 ├── CMakeLists.txt              Build configuration
 ├── README.md
 ├── AI-USAGE.md                 AI interaction log for the assessment
+├── assets/
+│   ├── NotoSans-Regular.ttf    UI font for the raylib canvas (OFL 1.1)
+│   └── NotoSans-OFL.txt        Font license
 ├── src/
 │   ├── main.cpp                CLI entry; loads World, polls units, prints paths
 │   ├── anchor.cpp              Front end controller, window wrapper, draw helpers
@@ -106,7 +109,7 @@ the tile; the rest wait and may end as not reached.
 │   ├── architecture-decisions.md   Architecture and tradeoffs
 │   └── algorithms.md               Pathfinding algorithm notes
 ├── web/
-│   └── shell.html              Web home page (Import, Editor stub)
+│   └── shell.html              Web home page (Start, Editor stub)
 └── tests/
     ├── take_home_project.json            Original sample (invalid markers)
     ├── take_home_project_corrected.json  Valid single-unit demo map
@@ -144,4 +147,5 @@ Below are these projects dependencies.
 Description, Repository, Version
 JSON Library, nlohmann/json, v3.11.3
 2D front end, raylib, v6.2
+UI font, Noto Sans, OFL 1.1
 ```

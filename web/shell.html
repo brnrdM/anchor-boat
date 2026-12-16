@@ -74,9 +74,9 @@
   <body>
     <div id="home">
       <h1>anchor</h1>
-      <p>Load a RiskyLab JSON map to start.</p>
+      <p>Basic maze treasure-finder.</p>
       <div class="actions">
-        <button id="import" type="button">Import</button>
+        <button id="import" type="button">Start</button>
         <button id="editor" type="button" disabled title="Editor is not implemented yet">Editor</button>
       </div>
       <p id="error"></p>
@@ -100,17 +100,27 @@
         var error = document.getElementById('error');
         var input = document.getElementById('file');
         var ready = false;
+        var running = false;
         var pending = null;
 
+        function showHome(message) {
+          game.style.display = 'none';
+          home.style.display = 'flex';
+          if (typeof message === 'string' && message) {
+            error.textContent = message;
+          }
+        }
+
         function start(text) {
-          var document_;
+          if (running) return;
+          var map;
           try {
-            document_ = JSON.parse(text);
+            map = JSON.parse(text);
           } catch (e) {
             error.textContent = 'That file is not valid JSON.';
             return;
           }
-          var layer = document_.layers && document_.layers[0];
+          var layer = map.layers && map.layers[0];
           var tiles = layer && layer.data;
           if (!Array.isArray(tiles) || tiles.length === 0) {
             error.textContent = 'That file has no layer tile data.';
@@ -122,9 +132,15 @@
           }
           error.textContent = '';
           Module.FS.writeFile('/map.json', text);
-          home.style.display = 'none';
-          game.style.display = 'flex';
-          Module.callMain([]);
+          running = true;
+          try {
+            Module.callMain([]);
+          } catch (e) {
+            if (running) {
+              showHome('Could not load the map.');
+            }
+            running = false;
+          }
         }
 
         window.anchorReady = function () {
@@ -136,7 +152,19 @@
           }
         };
 
+        window.anchorStarted = function () {
+          error.textContent = '';
+          home.style.display = 'none';
+          game.style.display = 'flex';
+        };
+
+        window.anchorError = function (message) {
+          running = false;
+          showHome('Could not load map: ' + message);
+        };
+
         document.getElementById('import').addEventListener('click', function () {
+          input.value = '';
           input.click();
         });
 

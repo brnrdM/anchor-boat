@@ -26,7 +26,24 @@ constexpr int kWindowWidth = 960;
 constexpr int kWindowHeight = 960;
 constexpr int kBarHeight = 48;
 // Right edge of the bottom-left buttons, so status text does not overlap them.
-constexpr int kControlsRight = 372;
+constexpr int kControlsRight = 469;
+constexpr int kUiFontSize = 19;
+constexpr int kFontBakeSize = 32;
+
+#ifdef ANCHOR_FONT_PATH
+constexpr const char* kFontPath = ANCHOR_FONT_PATH;
+#else
+constexpr const char* kFontPath = "assets/NotoSans-Regular.ttf";
+#endif
+
+Font load_ui_font() {
+  Font font = LoadFontEx(kFontPath, kFontBakeSize, nullptr, 0);
+  if (font.texture.id == 0 || font.glyphCount == 0) {
+    return GetFontDefault();
+  }
+  SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR);
+  return font;
+}
 
 constexpr Color kBackground{14, 16, 20, 255};
 constexpr Color kGroundColor{28, 31, 38, 255};
@@ -182,26 +199,30 @@ void draw_units(const World& world, const View& view) {
   }
 }
 
-void draw_status(const AnchorSimulation& simulation, const UiState& ui) {
+void draw_status(const AnchorSimulation& simulation, const UiState& ui,
+                 const Font& font) {
   const char* label =
       status_label(simulation.complete(), ui.playback == Playback::Paused);
 
   char status[256];
-  std::snprintf(
-      status, sizeof status, "tick %d  speed %d/s  units %zu  finished %zu%s%s",
-      simulation.ticks(), ui.ticks_per_second, simulation.world().units.size(),
-      simulation.finished(), label[0] ? "  " : "", label);
+  std::snprintf(status, sizeof status, "tick %d  units %zu  finished %zu%s%s",
+                simulation.ticks(), simulation.world().units.size(),
+                simulation.finished(), label[0] ? "  " : "", label);
 
-  const int font = 16;
-  const int x = std::max(kControlsRight + 10,
-                         GetScreenWidth() - MeasureText(status, font) - 10);
-  const int y = GetScreenHeight() - (kBarHeight + font) / 2;
-  DrawText(status, x, y, font, RAYWHITE);
+  const int x = std::max(
+      kControlsRight + 10,
+      GetScreenWidth() -
+          static_cast<int>(MeasureTextEx(font, status, kUiFontSize, 0).x) - 10);
+  const int y = GetScreenHeight() - (kBarHeight + kUiFontSize) / 2;
+  DrawTextEx(font, status,
+             Vector2{static_cast<float>(x), static_cast<float>(y)}, kUiFontSize,
+             0, RAYWHITE);
 }
 
 struct ControlsLayout {
   Rectangle pause;
   Rectangle step;
+  Rectangle speed;
   Rectangle slower;
   Rectangle faster;
   Rectangle quit;
@@ -210,11 +231,14 @@ struct ControlsLayout {
 ControlsLayout controls_layout() {
   const float y = GetScreenHeight() - kBarHeight + 8;
   const float height = kBarHeight - 16;
-  return {{10, y, 110, height},
-          {128, y, 70, height},
-          {206, y, 40, height},
-          {254, y, 40, height},
-          {302, y, 70, height}};
+  Rectangle pause{10, y, 100, height};
+  Rectangle step{pause.x + pause.width + 8, y, 70, height};
+  Rectangle speed{step.x + step.width + 8, y, 195, height};
+  Rectangle faster{speed.x + speed.width - 8 - 30, speed.y + 3, 30,
+                   speed.height - 6};
+  Rectangle slower{faster.x - 4 - 30, speed.y + 3, 30, speed.height - 6};
+  Rectangle quit{speed.x + speed.width + 8, y, 70, height};
+  return {pause, step, speed, slower, faster, quit};
 }
 
 bool clicked(Rectangle rect, bool enabled) {
@@ -222,7 +246,8 @@ bool clicked(Rectangle rect, bool enabled) {
          CheckCollisionPointRec(GetMousePosition(), rect);
 }
 
-void draw_button(Rectangle rect, const char* label, bool enabled) {
+void draw_button(Rectangle rect, const char* label, bool enabled,
+                 const Font& font) {
   const bool hovered =
       enabled && CheckCollisionPointRec(GetMousePosition(), rect);
   DrawRectangleRec(rect, enabled ? (hovered ? Color{70, 74, 84, 255}
@@ -230,26 +255,46 @@ void draw_button(Rectangle rect, const char* label, bool enabled) {
                                  : Color{30, 32, 38, 255});
   DrawRectangleLinesEx(rect, 1.0f,
                        hovered ? RAYWHITE : Color{90, 94, 104, 255});
-  const int font = 16;
-  DrawText(
-      label,
-      static_cast<int>(rect.x + (rect.width - MeasureText(label, font)) / 2),
-      static_cast<int>(rect.y + (rect.height - font) / 2), font,
-      enabled ? RAYWHITE : GRAY);
+  const float width = MeasureTextEx(font, label, kUiFontSize, 0).x;
+  DrawTextEx(font, label,
+             Vector2{rect.x + (rect.width - width) / 2,
+                     rect.y + (rect.height - kUiFontSize) / 2},
+             kUiFontSize, 0, enabled ? RAYWHITE : GRAY);
 }
 
-void draw_controls(const AnchorSimulation& simulation, const UiState& ui) {
+void draw_speed_group(const ControlsLayout& layout, const UiState& ui,
+                      const Font& font) {
+  const bool hovered = CheckCollisionPointRec(GetMousePosition(), layout.speed);
+  DrawRectangleRec(layout.speed, Color{26, 28, 34, 255});
+  DrawRectangleLinesEx(layout.speed, 1.0f,
+                       hovered ? RAYWHITE : Color{90, 94, 104, 255});
+
+  const float text_y = layout.speed.y + (layout.speed.height - kUiFontSize) / 2;
+  DrawTextEx(font, "Speed", Vector2{layout.speed.x + 8, text_y}, kUiFontSize, 0,
+             LIGHTGRAY);
+
+  char rate[16];
+  std::snprintf(rate, sizeof rate, "%d/s", ui.ticks_per_second);
+  const float label_width = MeasureTextEx(font, "Speed", kUiFontSize, 0).x;
+  DrawTextEx(font, rate, Vector2{layout.speed.x + 8 + label_width + 8, text_y},
+             kUiFontSize, 0, RAYWHITE);
+
+  draw_button(layout.slower, "-", true, font);
+  draw_button(layout.faster, "+", true, font);
+}
+
+void draw_controls(const AnchorSimulation& simulation, const UiState& ui,
+                   const Font& font) {
   const bool complete = simulation.complete();
   const ControlsLayout layout = controls_layout();
 
   DrawRectangle(0, GetScreenHeight() - kBarHeight, GetScreenWidth(), kBarHeight,
                 Color{0, 0, 0, 170});
   draw_button(layout.pause, ui.playback == Playback::Running ? "Pause" : "Run",
-              !complete);
-  draw_button(layout.step, "Step", !complete);
-  draw_button(layout.slower, "-", true);
-  draw_button(layout.faster, "+", true);
-  draw_button(layout.quit, "Quit", true);
+              !complete, font);
+  draw_button(layout.step, "Step", !complete, font);
+  draw_speed_group(layout, ui, font);
+  draw_button(layout.quit, "Quit", true, font);
 }
 
 class RaylibWindow {
@@ -274,8 +319,14 @@ class AnchorApp {
  public:
   explicit AnchorApp(std::unique_ptr<World> world)
       : simulation_(std::move(world)),
-        window_(kWindowWidth, kWindowHeight,
-                window_title(simulation_.world())) {}
+        window_(kWindowWidth, kWindowHeight, window_title(simulation_.world())),
+        font_(load_ui_font()) {}
+
+  ~AnchorApp() {
+    if (font_.texture.id != GetFontDefault().texture.id) {
+      UnloadFont(font_);
+    }
+  }
 
   int run() {
     while (!window_.should_close()) {
@@ -322,14 +373,15 @@ class AnchorApp {
     const View view = compute_view(*terrain);
     draw_terrain(*terrain, view);
     draw_units(simulation_.world(), view);
-    draw_controls(simulation_, ui_);
-    draw_status(simulation_, ui_);
+    draw_controls(simulation_, ui_, font_);
+    draw_status(simulation_, ui_, font_);
     EndDrawing();
   }
 
   AnchorSimulation simulation_;
   RaylibWindow window_;
   UiState ui_;
+  Font font_;
 };
 
 }  // namespace
@@ -353,10 +405,24 @@ int main(int argc, char* argv[]) {
   if (!world) {
     std::cerr << "failed to load '" << input_file << "': " << error.str()
               << '\n';
+#ifdef ANCHOR_WEB_MAP
+    EM_ASM(
+        {
+          if (window.anchorError)
+            window.anchorError(UTF8ToString($0));
+        },
+        error.str().c_str());
+#endif
     return EXIT_FAILURE;
   }
 
   print_loaded(*world);
+#ifdef ANCHOR_WEB_MAP
+  EM_ASM({
+    if (window.anchorStarted)
+      window.anchorStarted();
+  });
+#endif
   AnchorApp app(std::move(world));
   return app.run();
 }
