@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>anchor help</title>
+    <style>
+      html {
+        background: #0e1014;
+        color: #e6e8ee;
+        font-family: system-ui, sans-serif;
+        line-height: 1.55;
+      }
+      body {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 40px 24px 64px;
+      }
+      a {
+        color: #8ab4f8;
+      }
+      h1 {
+        letter-spacing: 0.08em;
+        margin: 0 0 4px;
+      }
+      h2 {
+        margin: 40px 0 8px;
+        border-bottom: 1px solid #2c3038;
+        padding-bottom: 4px;
+      }
+      h3 {
+        margin: 20px 0 4px;
+      }
+      p,
+      li {
+        color: #c9cdd6;
+      }
+      code {
+        background: #1b1e24;
+        border: 1px solid #2c3038;
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-size: 0.92em;
+      }
+      ul {
+        padding-left: 22px;
+      }
+      .back {
+        font-size: 0.9em;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>anchor</h1>
+    <p class="back"><a href="anchor.html">Back to anchor</a></p>
+
+    <h2>Simulate page</h2>
+    <p>
+      The web build opens here after <strong>Start</strong> loads a map. A*
+      expands one node per searching unit per tick, so you can watch the search
+      grow.
+    </p>
+
+    <h3>Reading the grid</h3>
+    <ul>
+      <li>Visited tiles are tinted with the unit color.</li>
+      <li>Open frontier tiles are outlined.</li>
+      <li>Parent links show which tile added each visited tile to the tree.</li>
+      <li>The bright line is the current best path from the start to the last
+        expanded node.</li>
+      <li>The white marker is the last expanded node.</li>
+    </ul>
+
+    <h3>Right column</h3>
+    <ul>
+      <li>Unit chips select which unit's search is shown; one unit at a time.</li>
+      <li>The open list is sorted the way the priority queue pops it, with
+        stale duplicate entries filtered out. Columns are x,y, g, h, and f.</li>
+      <li>The closed list is newest first, with each tile's parent.</li>
+      <li>Hover a row to outline its tile. Use the mouse wheel over a list to
+        scroll it.</li>
+    </ul>
+
+    <h3>Controls</h3>
+    <ul>
+      <li><strong>Skip to playback</strong> switches to the Playback page.</li>
+      <li><strong>Run/Pause</strong> auto-steps at the speed rate.</li>
+      <li><strong>Step</strong> expands one node per searching unit.</li>
+      <li><strong>Reset</strong> reloads the map and clears the search.</li>
+      <li><strong>Speed - / +</strong> changes the tick rate, 1 to 60 per second.</li>
+      <li><strong>Quit</strong> returns to the home page.</li>
+    </ul>
+
+    <h2>Playback page</h2>
+    <p>
+      <strong>Skip to playback</strong> keeps the search result and switches
+      pages. Units with a found path animate it. Units still searching are
+      abandoned as failed and stay where they are; a unit with no path never
+      starts.
+    </p>
+    <p>
+      Playback starts paused. Units are drawn as colored circles with a faint
+      planned path. Start tiles are green, targets are red, and blocked
+      (<code>3.0</code>) tiles are lighter. Controls run/pause, step one tick,
+      change the tick rate (1-60/s), and quit; the status line sits
+      bottom-right.
+    </p>
+    <p>
+      Native <code>anchor --json &lt;map&gt;</code> opens this page directly.
+      Unlike <code>anchor-boat</code>, which expands one A* node per poll, the
+      Playback page solves every path before the first tick; the Simulate page
+      is where the search itself is the subject.
+    </p>
+
+    <h2>Maps and multiple units</h2>
+    <p>
+      Repeat <code>8.3</code> for each unit start. Use one <code>0.5</code> tile
+      for a common target, or one <code>0.5</code> tile per start for distinct
+      targets (paired in row-major order). Maps are square, at least 32x32, and
+      may only contain ground (<code>-1</code>), blocked (<code>3.0</code>),
+      start, and target tiles.
+    </p>
+    <p>
+      Each unit searches independently with A*, and <code>World::poll()</code>
+      mediates movement: each tick, moving units propose their next tile, and
+      all moves commit only when the resulting positions are unique.
+      Conflicting units wait. If no search is pending and no unit can move, the
+      remaining movers are marked failed.
+    </p>
+    <p>
+      Paths are planned independently, so different units' paths can overlap in
+      space at different times. There is no joint replanning; a blocked unit
+      waits and may finish as not reached. With a common target only one unit
+      can occupy the tile, so the rest wait and may end as not reached.
+    </p>
+    <p>
+      CLI examples:
+    </p>
+    <ul>
+      <li><code>./build/anchor-boat --json tests/multi_units_distinct.json</code></li>
+      <li><code>./build/anchor-boat --json tests/multi_units_common.json</code></li>
+    </ul>
+
+    <h2>Home page</h2>
+    <p>
+      <strong>Start</strong> loads a local JSON map into the Simulate page.
+      <strong>Editor</strong> is disabled for now. <strong>Quit</strong> on
+      either page returns here.
+    </p>
+  </body>
+</html>

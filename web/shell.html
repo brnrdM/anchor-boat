@@ -58,6 +58,20 @@
         margin: 0;
         color: #e05a46;
       }
+      #help {
+        position: fixed;
+        right: 24px;
+        bottom: 20px;
+        margin: 0;
+        font-size: 15px;
+      }
+      #help a {
+        color: #8ab4f8;
+        text-decoration: none;
+      }
+      #help a:hover {
+        text-decoration: underline;
+      }
       #game {
         display: none;
         height: 100%;
@@ -74,12 +88,13 @@
   <body>
     <div id="home">
       <h1>anchor</h1>
-      <p>Basic maze treasure-finder.</p>
+      <p>Algorithmic maze treasure-finder.</p>
       <div class="actions">
         <button id="import" type="button">Start</button>
         <button id="editor" type="button" disabled title="Editor is not implemented yet">Editor</button>
       </div>
       <p id="error"></p>
+      <p id="help"><a href="help.html">Help</a></p>
       <input id="file" type="file" accept=".json,application/json" hidden>
     </div>
     <div id="game"><canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas></div>

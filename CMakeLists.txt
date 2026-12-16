@@ -49,6 +49,11 @@ if (EMSCRIPTEN)
   target_link_options(anchor-web-runtime INTERFACE
     -sEXPORTED_RUNTIME_METHODS=ccall,callMain,FS)
   target_link_libraries(anchor PRIVATE anchor-web-runtime)
+  add_custom_target(anchor-help ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      "${CMAKE_CURRENT_SOURCE_DIR}/web/help.html"
+      "${CMAKE_CURRENT_BINARY_DIR}/help.html"
+    DEPENDS anchor "${CMAKE_CURRENT_SOURCE_DIR}/web/help.html")
 else()
   target_compile_definitions(anchor PRIVATE
     ANCHOR_FONT_PATH="assets/NotoSans-Regular.ttf")
