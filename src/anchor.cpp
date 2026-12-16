@@ -31,10 +31,6 @@ constexpr int kPanelWidth = 340;
 constexpr int kPanelPadding = 12;
 constexpr int kTableFontSize = 13;
 constexpr int kRowHeight = 20;
-constexpr int kOpenListTop = 176;
-constexpr int kOpenListRows = 11;
-constexpr int kClosedListTop = 438;
-constexpr int kClosedListRows = 22;
 // Right edges of the bottom-left buttons, so status text does not overlap them.
 constexpr int kControlsRight = 469;
 constexpr int kSimControlsRight = 720;
@@ -416,18 +412,49 @@ Rectangle panel_rect() {
           static_cast<float>(GetScreenHeight() - kBarHeight)};
 }
 
-Rectangle open_list_rect() {
-  const Rectangle panel = panel_rect();
-  return {panel.x + kPanelPadding, static_cast<float>(kOpenListTop),
-          panel.width - 2 * kPanelPadding,
-          kOpenListRows * static_cast<float>(kRowHeight)};
+struct PanelLayout {
+  float metrics_y;
+  float divider1_y;
+  float open_header_y;
+  float open_top;
+  int open_rows;
+  float divider2_y;
+  float closed_header_y;
+  float closed_top;
+  int closed_rows;
+};
+
+// Chips wrap six per row, so the sections below them move with unit count.
+PanelLayout panel_layout(std::size_t unit_count) {
+  const int chip_rows = std::max(1, static_cast<int>((unit_count + 5) / 6));
+  PanelLayout layout{};
+  layout.metrics_y = 42.0f + chip_rows * 32.0f + 8.0f;
+  layout.divider1_y = layout.metrics_y + 66.0f;
+  layout.open_header_y = layout.divider1_y + 8.0f;
+  layout.open_top = layout.open_header_y + 22.0f;
+  layout.open_rows = 11;
+  layout.divider2_y = layout.open_top + layout.open_rows * kRowHeight + 10.0f;
+  layout.closed_header_y = layout.divider2_y + 6.0f;
+  layout.closed_top = layout.closed_header_y + 22.0f;
+  const float legend_y =
+      static_cast<float>(GetScreenHeight() - kBarHeight) - 24.0f;
+  layout.closed_rows = std::max(
+      1, static_cast<int>((legend_y - 8.0f - layout.closed_top) / kRowHeight));
+  return layout;
 }
 
-Rectangle closed_list_rect() {
+Rectangle open_list_rect(const PanelLayout& layout) {
   const Rectangle panel = panel_rect();
-  return {panel.x + kPanelPadding, static_cast<float>(kClosedListTop),
+  return {panel.x + kPanelPadding, layout.open_top,
           panel.width - 2 * kPanelPadding,
-          kClosedListRows * static_cast<float>(kRowHeight)};
+          layout.open_rows * static_cast<float>(kRowHeight)};
+}
+
+Rectangle closed_list_rect(const PanelLayout& layout) {
+  const Rectangle panel = panel_rect();
+  return {panel.x + kPanelPadding, layout.closed_top,
+          panel.width - 2 * kPanelPadding,
+          layout.closed_rows * static_cast<float>(kRowHeight)};
 }
 
 std::vector<std::pair<int, Rectangle>> unit_chip_rects(const World& world) {
@@ -454,16 +481,17 @@ int hovered_row(Rectangle list, int scroll, std::size_t count) {
 }
 
 std::pair<int, int> hovered_search_tile(const UnitSearchView& search,
+                                        const PanelLayout& layout,
                                         int open_scroll, int closed_scroll) {
   const int open_row =
-      hovered_row(open_list_rect(), open_scroll, search.open.size());
+      hovered_row(open_list_rect(layout), open_scroll, search.open.size());
   if (open_row >= 0) {
     return {search.open[static_cast<std::size_t>(open_row)].x,
             search.open[static_cast<std::size_t>(open_row)].y};
   }
 
-  const int closed_row =
-      hovered_row(closed_list_rect(), closed_scroll, search.closed.size());
+  const int closed_row = hovered_row(closed_list_rect(layout), closed_scroll,
+                                     search.closed.size());
   if (closed_row >= 0) {
     const std::size_t index =
         search.closed.size() - 1 -
@@ -506,15 +534,18 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
   draw_unit_chips(simulation.world(), selected, font);
 
   const UnitSearchView& search = simulation.view(selected);
+  const PanelLayout layout = panel_layout(simulation.world().units.size());
   char line[160];
 
   std::snprintf(line, sizeof line, "tick %d  %s", simulation.ticks(),
                 search_state_label(search.state));
-  DrawTextEx(font, line, Vector2{left, 84.0f}, kTableFontSize, 0, LIGHTGRAY);
+  DrawTextEx(font, line, Vector2{left, layout.metrics_y}, kTableFontSize, 0,
+             LIGHTGRAY);
 
   std::snprintf(line, sizeof line, "open %zu  visited %zu", search.open.size(),
                 search.closed.size());
-  DrawTextEx(font, line, Vector2{left, 104.0f}, kTableFontSize, 0, LIGHTGRAY);
+  DrawTextEx(font, line, Vector2{left, layout.metrics_y + 20.0f},
+             kTableFontSize, 0, LIGHTGRAY);
 
   const bool has_path = search.state == BattleUnit::State::Moving ||
                         search.state == BattleUnit::State::Finished;
@@ -524,29 +555,31 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
   } else {
     std::snprintf(line, sizeof line, "path -");
   }
-  DrawTextEx(font, line, Vector2{left, 124.0f}, kTableFontSize, 0, LIGHTGRAY);
+  DrawTextEx(font, line, Vector2{left, layout.metrics_y + 40.0f},
+             kTableFontSize, 0, LIGHTGRAY);
 
-  DrawLineEx(Vector2{left, 148.0f},
-             Vector2{panel.x + panel.width - kPanelPadding, 148.0f}, 1.0f,
-             kPanelBorder);
+  DrawLineEx(Vector2{left, layout.divider1_y},
+             Vector2{panel.x + panel.width - kPanelPadding, layout.divider1_y},
+             1.0f, kPanelBorder);
 
   std::snprintf(line, sizeof line, "Open (%zu)", search.open.size());
-  DrawTextEx(font, line, Vector2{left, 154.0f}, kTableFontSize + 2, 0,
-             RAYWHITE);
+  DrawTextEx(font, line, Vector2{left, layout.open_header_y},
+             kTableFontSize + 2, 0, RAYWHITE);
   if (!search.open.empty()) {
     std::snprintf(line, sizeof line, "next f %d", search.open.front().f);
     const float width = MeasureTextEx(font, line, kTableFontSize, 0).x;
     DrawTextEx(font, line,
-               Vector2{panel.x + panel.width - kPanelPadding - width, 156.0f},
+               Vector2{panel.x + panel.width - kPanelPadding - width,
+                       layout.open_header_y + 2.0f},
                kTableFontSize, 0, LIGHTGRAY);
   }
 
-  const Rectangle open_list = open_list_rect();
+  const Rectangle open_list = open_list_rect(layout);
   BeginScissorMode(static_cast<int>(open_list.x), static_cast<int>(open_list.y),
                    static_cast<int>(open_list.width),
                    static_cast<int>(open_list.height));
   const int open_visible =
-      std::min(kOpenListRows, static_cast<int>(search.open.size()));
+      std::min(layout.open_rows, static_cast<int>(search.open.size()));
   const int open_hover =
       hovered_row(open_list, open_scroll, search.open.size());
   for (int row = 0; row < open_visible; ++row) {
@@ -569,21 +602,21 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
   }
   EndScissorMode();
 
-  DrawLineEx(Vector2{left, 406.0f},
-             Vector2{panel.x + panel.width - kPanelPadding, 406.0f}, 1.0f,
-             kPanelBorder);
+  DrawLineEx(Vector2{left, layout.divider2_y},
+             Vector2{panel.x + panel.width - kPanelPadding, layout.divider2_y},
+             1.0f, kPanelBorder);
 
   std::snprintf(line, sizeof line, "Closed (%zu)", search.closed.size());
-  DrawTextEx(font, line, Vector2{left, 412.0f}, kTableFontSize + 2, 0,
-             RAYWHITE);
+  DrawTextEx(font, line, Vector2{left, layout.closed_header_y},
+             kTableFontSize + 2, 0, RAYWHITE);
 
-  const Rectangle closed_list = closed_list_rect();
+  const Rectangle closed_list = closed_list_rect(layout);
   BeginScissorMode(static_cast<int>(closed_list.x),
                    static_cast<int>(closed_list.y),
                    static_cast<int>(closed_list.width),
                    static_cast<int>(closed_list.height));
   const int closed_visible =
-      std::min(kClosedListRows, static_cast<int>(search.closed.size()));
+      std::min(layout.closed_rows, static_cast<int>(search.closed.size()));
   const int closed_hover =
       hovered_row(closed_list, closed_scroll, search.closed.size());
   for (int row = 0; row < closed_visible; ++row) {
@@ -822,16 +855,17 @@ class AnchorApp {
     const float wheel = GetMouseWheelMove();
     if (wheel != 0.0f) {
       const UnitSearchView& view = search_->view(selected_);
+      const PanelLayout layout = panel_layout(search_->units());
       const int step = static_cast<int>(wheel * 3.0f);
-      const Rectangle open_list = open_list_rect();
-      const Rectangle closed_list = closed_list_rect();
+      const Rectangle open_list = open_list_rect(layout);
+      const Rectangle closed_list = closed_list_rect(layout);
       if (CheckCollisionPointRec(GetMousePosition(), open_list)) {
         const int max_scroll =
-            std::max(0, static_cast<int>(view.open.size()) - kOpenListRows);
+            std::max(0, static_cast<int>(view.open.size()) - layout.open_rows);
         open_scroll_ = std::clamp(open_scroll_ - step, 0, max_scroll);
       } else if (CheckCollisionPointRec(GetMousePosition(), closed_list)) {
-        const int max_scroll =
-            std::max(0, static_cast<int>(view.closed.size()) - kClosedListRows);
+        const int max_scroll = std::max(
+            0, static_cast<int>(view.closed.size()) - layout.closed_rows);
         closed_scroll_ = std::clamp(closed_scroll_ - step, 0, max_scroll);
       }
     }
@@ -885,8 +919,9 @@ class AnchorApp {
     draw_terrain(*terrain, view);
 
     const UnitSearchView& search = search_->view(selected_);
+    const PanelLayout layout = panel_layout(world.units.size());
     const std::pair<int, int> hovered =
-        hovered_search_tile(search, open_scroll_, closed_scroll_);
+        hovered_search_tile(search, layout, open_scroll_, closed_scroll_);
     const auto unit = world.units.find(selected_);
     if (unit != world.units.end()) {
       draw_search_overlay(unit->second, search, selected_, view, hovered);
