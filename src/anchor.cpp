@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -36,6 +37,31 @@ constexpr int kControlsRight = 469;
 constexpr int kSimControlsRight = 720;
 constexpr int kUiFontSize = 19;
 constexpr int kFontBakeSize = 32;
+
+struct GridAlgorithmPresentation {
+  const char* name;
+  bool show_cost;
+  bool show_estimate;
+  bool show_priority;
+  bool show_next_priority;
+  const char* cost_label;
+  const char* next_label;
+};
+
+constexpr GridAlgorithmPresentation grid_algorithm_presentation(
+    GridAlgorithm algorithm) {
+  switch (algorithm) {
+    case GridAlgorithm::AStar:
+      return {"A*", true, true, true, true, "g", "next f"};
+    case GridAlgorithm::Dijkstra:
+      return {"Dijkstra", true, false, false, true, "g", "next g"};
+    case GridAlgorithm::Bfs:
+      return {"BFS", false, false, false, false, "depth", "front"};
+    case GridAlgorithm::Dfs:
+      return {"DFS", false, false, false, false, "depth", "top"};
+  }
+  return {"unknown", false, false, false, false, "cost", ""};
+}
 
 #ifdef ANCHOR_FONT_PATH
 constexpr const char* kFontPath = ANCHOR_FONT_PATH;
@@ -159,8 +185,8 @@ Color tile_color(float value) {
   return value == TerrainGrid::kElevated ? kElevatedColor : kGroundColor;
 }
 
-Color unit_color(int id, BattleUnit::State state) {
-  if (state == BattleUnit::State::Failed) {
+Color unit_color(int id, AbstractUnit::State state) {
+  if (state == AbstractUnit::State::Failed) {
     return kFailedColor;
   }
   return kUnitColors[(id - 1) % kUnitColorCount];
@@ -193,8 +219,8 @@ void draw_terrain(const TerrainGrid& terrain, const View& view) {
 void draw_units(const World& world, const View& view) {
   const float line_width = std::max(1.0f, view.tile * 0.06f);
   for (const auto& [id, unit] : world.units) {
-    const Color color = unit_color(id, unit.state());
-    const auto& path = unit.history();
+    const Color color = unit_color(id, unit->state());
+    const auto& path = unit->history();
     for (std::size_t i = 1; i < path.size(); ++i) {
       DrawLineEx(tile_center(view, path[i - 1].first, path[i - 1].second),
                  tile_center(view, path[i].first, path[i].second), line_width,
@@ -203,36 +229,35 @@ void draw_units(const World& world, const View& view) {
   }
 
   for (const auto& [id, unit] : world.units) {
-    const Color color = unit_color(id, unit.state());
+    const Color color = unit_color(id, unit->state());
     const Vector2 position =
-        tile_center(view, unit.position().first, unit.position().second);
+        tile_center(view, unit->position().first, unit->position().second);
     const float radius = view.tile * 0.3f;
     DrawCircleV(position, radius, color);
     DrawCircleLinesV(position, radius, kBackground);
-    if (unit.state() == BattleUnit::State::Finished) {
+    if (unit->state() == AbstractUnit::State::Finished) {
       DrawCircleLinesV(position, radius + 2.0f, RAYWHITE);
     }
   }
 }
 
-const char* search_state_label(BattleUnit::State state) {
+const char* search_state_label(AbstractUnit::State state) {
   switch (state) {
-    case BattleUnit::State::Ready:
+    case AbstractUnit::State::Ready:
       return "ready";
-    case BattleUnit::State::Searching:
+    case AbstractUnit::State::Searching:
       return "searching";
-    case BattleUnit::State::Moving:
-    case BattleUnit::State::Finished:
+    case AbstractUnit::State::Moving:
+    case AbstractUnit::State::Finished:
       return "found";
-    case BattleUnit::State::Failed:
+    case AbstractUnit::State::Failed:
       return "failed";
   }
   return "unknown";
 }
 
-void draw_search_overlay(const BattleUnit& unit, const UnitSearchView& search,
-                         int unit_id, const View& view,
-                         std::pair<int, int> hovered) {
+void draw_search_overlay(const SearchSnapshot& search, int unit_id,
+                         const View& view, std::pair<int, int> hovered) {
   const Color color = unit_color(unit_id, search.state);
 
   for (const SearchClosedEntry& entry : search.closed) {
@@ -249,7 +274,7 @@ void draw_search_overlay(const BattleUnit& unit, const UnitSearchView& search,
   }
 
   const float inset = std::max(2.0f, view.tile * 0.1f);
-  for (const SearchOpenEntry& entry : search.open) {
+  for (const SearchFrontierEntry& entry : search.open) {
     Rectangle rect = tile_rect(view, entry.x, entry.y);
     rect.x += inset;
     rect.y += inset;
@@ -259,13 +284,24 @@ void draw_search_overlay(const BattleUnit& unit, const UnitSearchView& search,
   }
 
   if (search.expanded.first >= 0) {
+    std::map<std::pair<int, int>, std::pair<int, int>> parents;
+    for (const SearchClosedEntry& entry : search.closed) {
+      if (entry.parent_x >= 0 && entry.parent_y >= 0) {
+        parents.emplace(std::pair<int, int>{entry.x, entry.y},
+                        std::pair<int, int>{entry.parent_x, entry.parent_y});
+      }
+    }
+
     std::vector<std::pair<int, int>> path;
     std::pair<int, int> current = search.expanded;
     std::size_t guard = 0;
-    while (current.first >= 0 &&
-           guard++ < unit.history().size() + search.closed.size() + 1) {
+    while (current.first >= 0 && guard++ < search.closed.size() + 1) {
       path.push_back(current);
-      current = unit.parent_at(current.first, current.second);
+      const auto parent = parents.find(current);
+      if (parent == parents.end()) {
+        break;
+      }
+      current = parent->second;
     }
     const float path_width = std::max(2.0f, view.tile * 0.08f);
     for (std::size_t i = 1; i < path.size(); ++i) {
@@ -480,7 +516,7 @@ int hovered_row(Rectangle list, int scroll, std::size_t count) {
   return row >= 0 && static_cast<std::size_t>(row) < count ? row : -1;
 }
 
-std::pair<int, int> hovered_search_tile(const UnitSearchView& search,
+std::pair<int, int> hovered_search_tile(const SearchSnapshot& search,
                                         const PanelLayout& layout,
                                         int open_scroll, int closed_scroll) {
   const int open_row =
@@ -507,7 +543,7 @@ void draw_unit_chips(const World& world, int selected, const Font& font) {
     if (unit == world.units.end()) {
       continue;
     }
-    const Color color = unit_color(id, unit->second.state());
+    const Color color = unit_color(id, unit->second->state());
     const bool is_selected = id == selected;
     DrawRectangleRec(rect,
                      is_selected ? Fade(color, 0.9f) : Color{30, 32, 38, 255});
@@ -533,7 +569,9 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
   DrawTextEx(font, "Simulate", Vector2{left, 10.0f}, kUiFontSize, 0, RAYWHITE);
   draw_unit_chips(simulation.world(), selected, font);
 
-  const UnitSearchView& search = simulation.view(selected);
+  const SearchSnapshot& search = simulation.view(selected);
+  const GridAlgorithmPresentation presentation =
+      grid_algorithm_presentation(search.algorithm);
   const PanelLayout layout = panel_layout(simulation.world().units.size());
   char line[160];
 
@@ -547,11 +585,11 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
   DrawTextEx(font, line, Vector2{left, layout.metrics_y + 20.0f},
              kTableFontSize, 0, LIGHTGRAY);
 
-  const bool has_path = search.state == BattleUnit::State::Moving ||
-                        search.state == BattleUnit::State::Finished;
+  const bool has_path = search.state == AbstractUnit::State::Moving ||
+                        search.state == AbstractUnit::State::Finished;
   if (has_path) {
     std::snprintf(line, sizeof line, "path %zu",
-                  simulation.world().units.at(selected).history().size());
+                  simulation.world().units.at(selected)->history().size());
   } else {
     std::snprintf(line, sizeof line, "path -");
   }
@@ -565,8 +603,9 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
   std::snprintf(line, sizeof line, "Open (%zu)", search.open.size());
   DrawTextEx(font, line, Vector2{left, layout.open_header_y},
              kTableFontSize + 2, 0, RAYWHITE);
-  if (!search.open.empty()) {
-    std::snprintf(line, sizeof line, "next f %d", search.open.front().f);
+  if (!search.open.empty() && presentation.show_next_priority) {
+    std::snprintf(line, sizeof line, "%s %d", presentation.next_label,
+                  search.open.front().priority);
     const float width = MeasureTextEx(font, line, kTableFontSize, 0).x;
     DrawTextEx(font, line,
                Vector2{panel.x + panel.width - kPanelPadding - width,
@@ -587,7 +626,8 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
     if (index >= static_cast<int>(search.open.size())) {
       break;
     }
-    const SearchOpenEntry& entry = search.open[static_cast<std::size_t>(index)];
+    const SearchFrontierEntry& entry =
+        search.open[static_cast<std::size_t>(index)];
     Rectangle rect{open_list.x, open_list.y + row * kRowHeight, open_list.width,
                    static_cast<float>(kRowHeight)};
     if (index == 0) {
@@ -595,8 +635,14 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
     } else if (index == open_hover) {
       DrawRectangleRec(rect, Fade(RAYWHITE, 0.05f));
     }
-    std::snprintf(line, sizeof line, "%d,%d  g %d  h %d  f %d", entry.x,
-                  entry.y, entry.g, entry.h, entry.f);
+    if (presentation.show_estimate && presentation.show_priority) {
+      std::snprintf(line, sizeof line, "%d,%d  %s %d  h %d  f %d", entry.x,
+                    entry.y, presentation.cost_label, entry.cost,
+                    entry.estimate, entry.priority);
+    } else {
+      std::snprintf(line, sizeof line, "%d,%d  %s %d", entry.x, entry.y,
+                    presentation.cost_label, entry.cost);
+    }
     DrawTextEx(font, line, Vector2{rect.x + 4, rect.y + 3.0f}, kTableFontSize,
                0, index == 0 ? RAYWHITE : LIGHTGRAY);
   }
@@ -633,11 +679,12 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
       DrawRectangleRec(rect, Fade(RAYWHITE, 0.05f));
     }
     if (entry.parent_x >= 0) {
-      std::snprintf(line, sizeof line, "%d,%d  g %d  from %d,%d", entry.x,
-                    entry.y, entry.g, entry.parent_x, entry.parent_y);
+      std::snprintf(line, sizeof line, "%d,%d  %s %d  from %d,%d", entry.x,
+                    entry.y, presentation.cost_label, entry.cost,
+                    entry.parent_x, entry.parent_y);
     } else {
-      std::snprintf(line, sizeof line, "%d,%d  g %d  start", entry.x, entry.y,
-                    entry.g);
+      std::snprintf(line, sizeof line, "%d,%d  %s %d  start", entry.x, entry.y,
+                    presentation.cost_label, entry.cost);
     }
     DrawTextEx(font, line, Vector2{rect.x + 4, rect.y + 3.0f}, kTableFontSize,
                0, display == 0 ? RAYWHITE : LIGHTGRAY);
@@ -647,7 +694,7 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
   const auto unit = simulation.world().units.find(selected);
   const Color legend_color = unit == simulation.world().units.end()
                                  ? RAYWHITE
-                                 : unit_color(selected, unit->second.state());
+                                 : unit_color(selected, unit->second->state());
   const float legend_y = panel.y + panel.height - 24.0f;
   float x = left;
   DrawRectangleRec(Rectangle{x, legend_y + 3.0f, 10.0f, 10.0f},
@@ -672,15 +719,25 @@ void draw_sidebar(const SearchSimulation& simulation, int selected,
 
 void draw_search_status(const SearchSimulation& simulation, int selected,
                         const Font& font) {
-  const UnitSearchView& search = simulation.view(selected);
-  const int last_g = search.closed.empty() ? -1 : search.closed.back().g;
+  const SearchSnapshot& search = simulation.view(selected);
+  const GridAlgorithmPresentation presentation =
+      grid_algorithm_presentation(search.algorithm);
+  const int last_cost = search.closed.empty() ? -1 : search.closed.back().cost;
 
   char status[256];
-  std::snprintf(status, sizeof status,
-                "tick %d  expand %zu  open %zu  node (%d,%d)  g %d  %s",
-                simulation.ticks(), search.closed.size(), search.open.size(),
-                search.expanded.first, search.expanded.second, last_g,
-                search_state_label(search.state));
+  if (presentation.show_cost) {
+    std::snprintf(status, sizeof status,
+                  "tick %d  expand %zu  open %zu  node (%d,%d)  g %d  %s",
+                  simulation.ticks(), search.closed.size(), search.open.size(),
+                  search.expanded.first, search.expanded.second, last_cost,
+                  search_state_label(search.state));
+  } else {
+    std::snprintf(status, sizeof status,
+                  "tick %d  expand %zu  open %zu  node (%d,%d)  %s",
+                  simulation.ticks(), search.closed.size(), search.open.size(),
+                  search.expanded.first, search.expanded.second,
+                  search_state_label(search.state));
+  }
 
   const int x = std::max(
       kSimControlsRight + 10,
@@ -854,7 +911,7 @@ class AnchorApp {
 
     const float wheel = GetMouseWheelMove();
     if (wheel != 0.0f) {
-      const UnitSearchView& view = search_->view(selected_);
+      const SearchSnapshot& view = search_->view(selected_);
       const PanelLayout layout = panel_layout(search_->units());
       const int step = static_cast<int>(wheel * 3.0f);
       const Rectangle open_list = open_list_rect(layout);
@@ -918,19 +975,16 @@ class AnchorApp {
     const View view = compute_view(*terrain, kPanelWidth);
     draw_terrain(*terrain, view);
 
-    const UnitSearchView& search = search_->view(selected_);
+    const SearchSnapshot& search = search_->view(selected_);
     const PanelLayout layout = panel_layout(world.units.size());
     const std::pair<int, int> hovered =
         hovered_search_tile(search, layout, open_scroll_, closed_scroll_);
-    const auto unit = world.units.find(selected_);
-    if (unit != world.units.end()) {
-      draw_search_overlay(unit->second, search, selected_, view, hovered);
-    }
+    draw_search_overlay(search, selected_, view, hovered);
     draw_units(world, view);
 
     const auto selected_unit = world.units.find(selected_);
     if (selected_unit != world.units.end()) {
-      const std::pair<int, int> position = selected_unit->second.position();
+      const std::pair<int, int> position = selected_unit->second->position();
       DrawCircleLinesV(tile_center(view, position.first, position.second),
                        view.tile * 0.42f, RAYWHITE);
     }

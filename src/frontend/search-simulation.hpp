@@ -9,39 +9,15 @@
 
 #include "core/world.hpp"
 
-// One live open-list row, already filtered of stale queue duplicates.
-struct SearchOpenEntry {
-  int x;
-  int y;
-  int g;
-  int h;
-  int f;
-};
-
-// One expanded tile and its parent link.
-struct SearchClosedEntry {
-  int x;
-  int y;
-  int g;
-  int parent_x;
-  int parent_y;
-};
-
-// Per-unit A* view for the Simulate page, captured after each tick.
-struct UnitSearchView {
-  BattleUnit::State state = BattleUnit::State::Ready;
-  std::pair<int, int> expanded{-1, -1};
-  std::vector<SearchOpenEntry> open;
-  std::vector<SearchClosedEntry> closed;  // expansion order, oldest first
-};
-
-// Steppers the World one A* expansion per searching unit per tick.
+/**
+ * @brief Steppers the World one search iteration per searching unit per tick.
+ */
 class SearchSimulation {
  public:
   SearchSimulation(std::unique_ptr<World> world, std::string map_path);
 
   /**
-   * @brief Expand one A* node for every searching unit.
+   * @brief Advance the search one step for every searching unit.
    */
   void step();
 
@@ -69,7 +45,7 @@ class SearchSimulation {
 
   const World& world() const { return *world_; }
   const std::string& map_path() const { return map_path_; }
-  const UnitSearchView& view(int unit_id) const;
+  const SearchSnapshot& view(int unit_id) const;
 
  private:
   void reset_views();
@@ -77,6 +53,7 @@ class SearchSimulation {
 
   std::unique_ptr<World> world_;
   std::string map_path_;
-  std::map<int, UnitSearchView> views_;
+  GridAlgorithm algorithm_ = GridAlgorithm::AStar;
+  std::map<int, SearchSnapshot> views_;
   int ticks_ = 0;
 };

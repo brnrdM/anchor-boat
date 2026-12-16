@@ -1,10 +1,10 @@
 # Architecture decisions
 
-This project loads a RiskyLab JSON map, builds a terrain grid and battle units, then runs A* while a World object coordinates movement. Map data, unit state, parsing, coordination, and CLI output stay in separate layers.
+This project loads a RiskyLab JSON map, builds a terrain grid and battle units, then runs grid search while a World object coordinates movement. Map data, unit state, parsing, coordination, and CLI output stay in separate layers.
 
 ## Layers
 
-The dependency direction is terrain, then battle units, then World, then the headless simulation and playback layer, then the two entry points. `core/terrain.hpp` holds the map as a plain value object. It has no JSON or pathfinding code. `core/battle-units.hpp` holds A* state and movement state, and only forward-declares `TerrainGrid`. `core/world.hpp` includes terrain and battle units because World owns both. `main.cpp` handles CLI input, polling, and output for the command-line front end. `anchor.cpp` handles the raylib front end and depends on the same domain layers plus raylib.
+The dependency direction is terrain, then battle units, then World, then the headless simulation and playback layer, then the two entry points. `core/terrain.hpp` holds the map as a plain value object. It has no JSON or pathfinding code. `core/battle-units.hpp` holds the unit interface, A* implementation, factory, and algorithm-neutral snapshots, and only forward-declares `TerrainGrid`. `core/world.hpp` includes terrain and battle units because World owns both. `main.cpp` handles CLI input, polling, and output for the command-line front end. `anchor.cpp` handles the raylib front end and depends on the same domain layers plus raylib.
 
 `src` is the single include root. Domain sources live in `src/core/`, headless playback in `src/frontend/`, and the two entry points at the root of `src/`. The directory split mirrors the dependency layers, so a raylib include or a CLI include in `core/` is visible in review.
 
@@ -12,27 +12,29 @@ This keeps the low-level types independent of the application boundary. JSON par
 
 ## Ownership
 
-World owns the `TerrainGrid` pointer and destroys it in its destructor. `BattleUnit` does not store a terrain pointer; `step_algorithm` receives a const `TerrainGrid` reference. Terrain lifetime therefore stays with World, and units cannot hold a dangling pointer.
+World owns the `TerrainGrid` pointer and destroys it in its destructor. `AbstractUnit` does not store a terrain pointer; `step_algorithm` receives a const `TerrainGrid` reference. Terrain lifetime therefore stays with World, and units cannot hold a dangling pointer.
 
-Units live by value in `std::map<int, BattleUnit>`, keyed by IDs that start at 1. Units are not polymorphic, so heap allocation per unit adds no value. The map also gives a stable iteration order for collision checks and output.
+Units live in `UnitMap`, a `std::map<int, std::unique_ptr<AbstractUnit>>`, keyed by IDs that start at 1. The selected algorithm varies per world, so virtual dispatch and one heap allocation per unit are justified. The map also gives a stable iteration order for collision checks and output.
 
 The factories return raw pointers and use `nullptr` for failure. This follows the requested no-exception API. It means callers must respect the documented ownership. `unique_ptr` would remove that burden, but it would change the factory interface.
 
 ## Construction and errors
 
-`TerrainGridFactory` parses and validates the map. `BattleUnitFactory` makes one unit per `8.3` start and pairs targets. `WorldFactory` returns a valid World or `nullptr`.
+`TerrainGridFactory` parses and validates the map. `BattleUnitFactory::createUnit` selects the concrete search class, and `createUnits` makes one unit per `8.3` start and pairs targets. `WorldFactory` returns a valid World or `nullptr`.
 
-The factories sit in `world.hpp` and `world.cpp` because World is the composition point. That puts all JSON parsing in one translation unit. The cost is a wider `world.hpp`, since it declares factories for adjacent types.
+Terrain parsing and world construction stay in `world.cpp`; unit construction sits in `battle-units.cpp` so the unit hierarchy owns its own factory.
 
 Errors go through a `std::stringstream` reference. There are no throw, try, or catch blocks. Callers check for `nullptr` and print the stream.
 
-## A* state and movement
+## Grid search and movement
 
-Each `BattleUnit` owns its A* data: open queue, g scores, parent links, closed set, and the planned history path. A unit moves through `Ready`, `Searching`, `Moving`, `Finished`, and `Failed`.
+`AbstractUnit` owns position, target, state, and the planned history path. A unit moves through `Ready`, `Searching`, `Moving`, `Finished`, and `Failed`. `AStarUnit` adds the A* open queue, g scores, parent links, closed set, and expansion-order trace.
 
-Searching and moving are separate because finding a path does not place the unit at its target. World polls one A* iteration per searching unit, then asks moving units for their next tile.
+Searching and moving are separate because finding a path does not place the unit at its target. World polls one `step_algorithm` iteration per searching unit, then asks moving units for their next tile.
 
 A* uses four orthogonal moves, Manhattan distance, and rejects tiles marked `3.0`. Each edge costs 1. The open list is a priority queue, and stale entries are skipped through the closed set. History stores the full planned path from start to target.
+
+`SearchSnapshot` is the single front-end view: state, algorithm, last expanded tile, filtered live frontier entries in pop order, and closed entries with parent links. The Simulate page does not call A* internals.
 
 ## World mediation
 
@@ -52,7 +54,7 @@ Paths are planned independently. World does not run joint planning or replan aro
 
 `anchor.cpp` is a raylib front end over the same World. `AnchorApp` owns the mode, one current simulation, the window, and the UI state. `AnchorSimulation` owns the world, pre-solves every path in its constructor, and exposes `step()`, ticks, finished IDs, and derived completion. There is no stored `Done` flag. Playback state and fixed-step timing live in `anchor-playback.hpp`, which has no raylib dependency and is covered by `anchor-simulation-tests`.
 
-Web builds open the Simulate page. `SearchSimulation` expands one A* node per searching unit per tick, snapshots the search state after each tick, and owns reset. `BattleUnit` exposes read-only `last_expanded()`, `closed_at()`, `g_at()`, `parent_at()`, and a stale-filtered `frontier()` for visualization. The page draws the visited set, frontier, parent links, and current best path, plus a right-column table of the open queue and closed order. Skip to playback finishes any searches still in progress, then moves the world into `AnchorSimulation`; solved units animate, units with no path stay put. Native `anchor` opens the Playback page directly.
+Web builds open the Simulate page. `SearchSimulation` advances every searching unit once per tick and copies `AbstractUnit::snapshot()` into its views; reset recreates the world with the same algorithm. The page draws the visited set, frontier, parent links, and current path from those snapshots, plus a right-column table driven by one algorithm presentation descriptor. Skip to playback finishes any searches still in progress, then moves the world into `AnchorSimulation`; solved units animate, units with no path stay put. Native `anchor` opens the Playback page directly.
 
 Drawing stays in free helpers in `anchor.cpp`: terrain, start and target markers, planned trails, units, the search overlays and side table, and the bottom control bar and status line. The window is a fixed 1280x960; the right panel takes 340 px on the Simulate page and the grid centers in the remainder. There is no renderer object or interface while only one renderer and no theme exist. The helpers read const data and never store a world or terrain reference. `World::terrain()` has a const overload so a `const World&` cannot leak a mutable terrain pointer.
 

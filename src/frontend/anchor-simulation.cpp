@@ -15,12 +15,12 @@ void AnchorSimulation::solve_all() {
   TerrainGrid* terrain = world_->terrain();
 
   for (auto& [id, unit] : world_->units) {
-    while (unit.state() == BattleUnit::State::Ready ||
-           unit.state() == BattleUnit::State::Searching) {
-      unit.step_algorithm(*terrain);
+    while (unit->state() == AbstractUnit::State::Ready ||
+           unit->state() == AbstractUnit::State::Searching) {
+      unit->step_algorithm(*terrain);
     }
-    if (unit.state() == BattleUnit::State::Finished ||
-        unit.state() == BattleUnit::State::Failed) {
+    if (unit->state() == AbstractUnit::State::Finished ||
+        unit->state() == AbstractUnit::State::Failed) {
       finished_unit_ids_.push_back(id);
     }
   }

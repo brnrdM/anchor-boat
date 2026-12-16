@@ -152,18 +152,18 @@ TerrainGrid make_grid(int side,
   return TerrainGrid("edge-test", side, side, std::move(data), {}, {});
 }
 
-void run_to_end(BattleUnit& unit, const TerrainGrid& terrain) {
+void run_to_end(AStarUnit& unit, const TerrainGrid& terrain) {
   std::size_t polls = 0;
-  while (polls < kMaxPolls && unit.state() != BattleUnit::State::Finished &&
-         unit.state() != BattleUnit::State::Failed) {
+  while (polls < kMaxPolls && unit.state() != AbstractUnit::State::Finished &&
+         unit.state() != AbstractUnit::State::Failed) {
     unit.step_algorithm(terrain);
-    if (unit.state() == BattleUnit::State::Moving) {
+    if (unit.state() == AbstractUnit::State::Moving) {
       unit.advance();
     }
     ++polls;
   }
-  CHECK(unit.state() == BattleUnit::State::Finished ||
-        unit.state() == BattleUnit::State::Failed);
+  CHECK(unit.state() == AbstractUnit::State::Finished ||
+        unit.state() == AbstractUnit::State::Failed);
 }
 
 std::vector<int> drain(World& world) {
@@ -236,9 +236,9 @@ void test_accepts_64x64() {
   CHECK(terrain->starts().front() == std::make_pair(0, 0));
   CHECK(terrain->targets().front() == std::make_pair(63, 63));
 
-  BattleUnit unit(0, 0, 63, 63);
+  AStarUnit unit(0, 0, 63, 63);
   run_to_end(unit, *terrain);
-  CHECK(unit.state() == BattleUnit::State::Finished);
+  CHECK(unit.state() == AbstractUnit::State::Finished);
   CHECK_EQ(unit.history().size(), 127);
   CHECK(is_valid_path(unit.history(), *terrain, {0, 0}, {63, 63}));
 }
@@ -258,8 +258,8 @@ void test_32x32_without_elevation() {
 
   const auto finished = drain(*world);
   CHECK_EQ(finished.size(), 1);
-  const auto& unit = world->units.at(1);
-  CHECK(unit.state() == BattleUnit::State::Finished);
+  const AbstractUnit& unit = *world->units.at(1);
+  CHECK(unit.state() == AbstractUnit::State::Finished);
   CHECK_EQ(unit.history().size(), 63);
   CHECK(is_valid_path(unit.history(), *world->terrain(), {0, 0}, {31, 31}));
 }
@@ -277,8 +277,8 @@ void test_demo_map_regression() {
   }
 
   drain(*world);
-  const auto& unit = world->units.at(1);
-  CHECK(unit.state() == BattleUnit::State::Finished);
+  const AbstractUnit& unit = *world->units.at(1);
+  CHECK(unit.state() == AbstractUnit::State::Finished);
   CHECK_EQ(unit.history().size(), 96);
   CHECK(is_valid_path(unit.history(), *world->terrain(), {0, 25}, {30, 8}));
 }
@@ -407,20 +407,20 @@ void test_rejects_bad_documents() {
 
 void test_start_equals_target() {
   const TerrainGrid terrain = make_grid(32);
-  BattleUnit unit(5, 5, 5, 5);
+  AStarUnit unit(5, 5, 5, 5);
 
   run_to_end(unit, terrain);
-  CHECK(unit.state() == BattleUnit::State::Finished);
+  CHECK(unit.state() == AbstractUnit::State::Finished);
   CHECK_EQ(unit.history().size(), 1);
   CHECK(unit.history().front() == std::make_pair(5, 5));
 }
 
 void test_adjacent_target() {
   const TerrainGrid terrain = make_grid(32);
-  BattleUnit unit(4, 4, 5, 4);
+  AStarUnit unit(4, 4, 5, 4);
 
   run_to_end(unit, terrain);
-  CHECK(unit.state() == BattleUnit::State::Finished);
+  CHECK(unit.state() == AbstractUnit::State::Finished);
   CHECK_EQ(unit.history().size(), 2);
   CHECK(is_valid_path(unit.history(), terrain, {4, 4}, {5, 4}));
 }
@@ -434,10 +434,10 @@ void test_wall_forces_detour() {
   }
 
   const TerrainGrid terrain = make_grid(32, wall);
-  BattleUnit unit(0, 16, 31, 16);
+  AStarUnit unit(0, 16, 31, 16);
 
   run_to_end(unit, terrain);
-  CHECK(unit.state() == BattleUnit::State::Finished);
+  CHECK(unit.state() == AbstractUnit::State::Finished);
   CHECK_EQ(unit.history().size(), 34);
   CHECK(is_valid_path(unit.history(), terrain, {0, 16}, {31, 16}));
 
@@ -455,60 +455,60 @@ void test_wall_blocks_target() {
   }
 
   const TerrainGrid terrain = make_grid(32, wall);
-  BattleUnit unit(0, 16, 31, 16);
+  AStarUnit unit(0, 16, 31, 16);
 
   run_to_end(unit, terrain);
-  CHECK(unit.state() == BattleUnit::State::Failed);
+  CHECK(unit.state() == AbstractUnit::State::Failed);
   CHECK(unit.history().empty());
 }
 
 void test_elevated_endpoints() {
   const TerrainGrid elevated_start = make_grid(32, {{5, 5}});
-  BattleUnit from_elevated(5, 5, 10, 10);
+  AStarUnit from_elevated(5, 5, 10, 10);
   run_to_end(from_elevated, elevated_start);
-  CHECK(from_elevated.state() == BattleUnit::State::Failed);
+  CHECK(from_elevated.state() == AbstractUnit::State::Failed);
 
   const TerrainGrid elevated_target = make_grid(32, {{10, 10}});
-  BattleUnit to_elevated(5, 5, 10, 10);
+  AStarUnit to_elevated(5, 5, 10, 10);
   run_to_end(to_elevated, elevated_target);
-  CHECK(to_elevated.state() == BattleUnit::State::Failed);
+  CHECK(to_elevated.state() == AbstractUnit::State::Failed);
 }
 
 void test_out_of_bounds_unit() {
   const TerrainGrid terrain = make_grid(32);
 
-  BattleUnit negative_start(-1, 0, 5, 5);
+  AStarUnit negative_start(-1, 0, 5, 5);
   run_to_end(negative_start, terrain);
-  CHECK(negative_start.state() == BattleUnit::State::Failed);
+  CHECK(negative_start.state() == AbstractUnit::State::Failed);
 
-  BattleUnit past_width_start(0, 0, 32, 0);
+  AStarUnit past_width_start(0, 0, 32, 0);
   run_to_end(past_width_start, terrain);
-  CHECK(past_width_start.state() == BattleUnit::State::Failed);
+  CHECK(past_width_start.state() == AbstractUnit::State::Failed);
 
-  BattleUnit past_height_target(0, 0, 0, 32);
+  AStarUnit past_height_target(0, 0, 0, 32);
   run_to_end(past_height_target, terrain);
-  CHECK(past_height_target.state() == BattleUnit::State::Failed);
+  CHECK(past_height_target.state() == AbstractUnit::State::Failed);
 }
 
 void test_border_to_border_path() {
   const TerrainGrid terrain = make_grid(32);
-  BattleUnit unit(31, 0, 0, 31);
+  AStarUnit unit(31, 0, 0, 31);
 
   run_to_end(unit, terrain);
-  CHECK(unit.state() == BattleUnit::State::Finished);
+  CHECK(unit.state() == AbstractUnit::State::Finished);
   CHECK_EQ(unit.history().size(), 63);
   CHECK(is_valid_path(unit.history(), terrain, {31, 0}, {0, 31}));
 }
 
 void test_search_is_deterministic() {
   const TerrainGrid terrain = make_grid(32);
-  BattleUnit first(0, 0, 31, 31);
-  BattleUnit second(0, 0, 31, 31);
+  AStarUnit first(0, 0, 31, 31);
+  AStarUnit second(0, 0, 31, 31);
 
   run_to_end(first, terrain);
   run_to_end(second, terrain);
-  CHECK(first.state() == BattleUnit::State::Finished);
-  CHECK(second.state() == BattleUnit::State::Finished);
+  CHECK(first.state() == AbstractUnit::State::Finished);
+  CHECK(second.state() == AbstractUnit::State::Finished);
   CHECK(first.history() == second.history());
 }
 
@@ -524,8 +524,8 @@ void test_poll_does_not_repeat_finished_ids() {
   }
 
   drain(*world);
-  const auto& unit = world->units.at(1);
-  CHECK(unit.state() == BattleUnit::State::Finished);
+  const AbstractUnit& unit = *world->units.at(1);
+  CHECK(unit.state() == AbstractUnit::State::Finished);
   CHECK_EQ(unit.history().size(), 63);
 
   std::vector<int> extra;
@@ -533,7 +533,7 @@ void test_poll_does_not_repeat_finished_ids() {
     world->poll(extra);
   }
   CHECK(extra.empty());
-  CHECK(unit.state() == BattleUnit::State::Finished);
+  CHECK(unit.state() == AbstractUnit::State::Finished);
 }
 
 void test_common_target_has_one_finished_unit() {
@@ -554,13 +554,13 @@ void test_common_target_has_one_finished_unit() {
   int finished_count = 0;
   std::set<std::pair<int, int>> positions;
   for (const auto& [id, unit] : world->units) {
-    if (unit.state() == BattleUnit::State::Finished) {
+    if (unit->state() == AbstractUnit::State::Finished) {
       ++finished_count;
-      CHECK(unit.position() == std::make_pair(20, 20));
-      CHECK(is_valid_path(unit.history(), *world->terrain(),
-                          unit.history().front(), {20, 20}));
+      CHECK(unit->position() == std::make_pair(20, 20));
+      CHECK(is_valid_path(unit->history(), *world->terrain(),
+                          unit->history().front(), {20, 20}));
     }
-    CHECK(positions.insert(unit.position()).second);
+    CHECK(positions.insert(unit->position()).second);
   }
   CHECK_EQ(finished_count, 1);
   CHECK_EQ(positions.size(), 3);
@@ -585,8 +585,8 @@ void test_distinct_targets_all_finish() {
   const std::vector<std::pair<int, int>> targets = {
       {20, 20}, {21, 21}, {22, 22}};
   for (std::size_t i = 0; i < starts.size(); ++i) {
-    const auto& unit = world->units.at(static_cast<int>(i) + 1);
-    CHECK(unit.state() == BattleUnit::State::Finished);
+    const AbstractUnit& unit = *world->units.at(static_cast<int>(i) + 1);
+    CHECK(unit.state() == AbstractUnit::State::Finished);
     CHECK(is_valid_path(unit.history(), *world->terrain(), starts[i],
                         targets[i]));
   }

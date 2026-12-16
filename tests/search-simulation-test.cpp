@@ -158,8 +158,10 @@ void test_fresh_view() {
   CHECK_EQ(simulation.found(), std::size_t{0});
   CHECK_EQ(simulation.failed(), std::size_t{0});
 
-  const UnitSearchView& view = simulation.view(1);
-  CHECK(view.state == BattleUnit::State::Ready);
+  const SearchSnapshot& view = simulation.view(1);
+  CHECK(view.state == AbstractUnit::State::Ready);
+  CHECK(view.algorithm == GridAlgorithm::AStar);
+  CHECK(simulation.world().algorithm() == GridAlgorithm::AStar);
   CHECK(view.open.empty());
   CHECK(view.closed.empty());
   CHECK_EQ(view.expanded.first, -1);
@@ -174,25 +176,25 @@ void test_one_expansion_per_tick() {
 
   simulation.step();
   CHECK_EQ(simulation.ticks(), 1);
-  const UnitSearchView& view = simulation.view(1);
-  CHECK(view.state == BattleUnit::State::Searching);
+  const SearchSnapshot& view = simulation.view(1);
+  CHECK(view.state == AbstractUnit::State::Searching);
   CHECK_EQ(view.closed.size(), std::size_t{1});
   CHECK_EQ(view.closed.front().x, 0);
   CHECK_EQ(view.closed.front().y, 0);
-  CHECK_EQ(view.closed.front().g, 0);
+  CHECK_EQ(view.closed.front().cost, 0);
   CHECK_EQ(view.closed.front().parent_x, -1);
   CHECK_EQ(view.expanded.first, 0);
   CHECK_EQ(view.expanded.second, 0);
   CHECK(!view.open.empty());
   // Start's neighbours are (0,1) and (1,0); both are live open entries.
   CHECK_EQ(view.open.size(), std::size_t{2});
-  CHECK_EQ(view.open.front().f, 3);
+  CHECK_EQ(view.open.front().priority, 3);
   CHECK_EQ(view.open.front().x, 0);
   CHECK_EQ(view.open.front().y, 1);
   bool saw_one_zero = false;
-  for (const SearchOpenEntry& entry : view.open) {
-    CHECK(entry.g >= 0);
-    CHECK_EQ(entry.g + entry.h, entry.f);
+  for (const SearchFrontierEntry& entry : view.open) {
+    CHECK(entry.cost >= 0);
+    CHECK_EQ(entry.cost + entry.estimate, entry.priority);
     if (entry.x == 0 && entry.y == 0) {
       saw_one_zero = true;
     }
@@ -200,13 +202,13 @@ void test_one_expansion_per_tick() {
   CHECK(!saw_one_zero);
 
   run_until_complete(simulation);
-  const UnitSearchView& done = simulation.view(1);
-  CHECK(done.state == BattleUnit::State::Moving);
+  const SearchSnapshot& done = simulation.view(1);
+  CHECK(done.state == AbstractUnit::State::Moving);
   CHECK_EQ(done.closed.size(), std::size_t{4});
   CHECK_EQ(simulation.found(), std::size_t{1});
   CHECK_EQ(simulation.failed(), std::size_t{0});
   const std::vector<std::pair<int, int>>& history =
-      simulation.world().units.at(1).history();
+      simulation.world().units.at(1)->history();
   CHECK_EQ(history.size(), std::size_t{4});
   CHECK_EQ(history.front().first, 0);
   CHECK_EQ(history.front().second, 0);
@@ -229,8 +231,8 @@ void test_no_path_fails() {
   SearchSimulation simulation(std::move(world), file.path().string());
 
   run_until_complete(simulation);
-  const UnitSearchView& view = simulation.view(1);
-  CHECK(view.state == BattleUnit::State::Failed);
+  const SearchSnapshot& view = simulation.view(1);
+  CHECK(view.state == AbstractUnit::State::Failed);
   CHECK(view.open.empty());
   CHECK(!view.closed.empty());
   CHECK_EQ(simulation.found(), std::size_t{0});
@@ -248,14 +250,14 @@ void test_selective_handoff() {
   simulation.step();
   simulation.step();
   simulation.step();
-  CHECK(simulation.view(1).state == BattleUnit::State::Moving);
-  CHECK(simulation.view(2).state == BattleUnit::State::Searching);
+  CHECK(simulation.view(1).state == AbstractUnit::State::Moving);
+  CHECK(simulation.view(2).state == AbstractUnit::State::Searching);
   CHECK(!simulation.search_complete());
 
   std::unique_ptr<World> handed = simulation.release_world();
   CHECK(handed != nullptr);
-  CHECK(handed->units.at(1).state() == BattleUnit::State::Moving);
-  CHECK(handed->units.at(2).state() == BattleUnit::State::Moving);
+  CHECK(handed->units.at(1)->state() == AbstractUnit::State::Moving);
+  CHECK(handed->units.at(2)->state() == AbstractUnit::State::Moving);
 
   AnchorSimulation playback(std::move(handed));
   CHECK(!playback.complete());
@@ -267,12 +269,12 @@ void test_selective_handoff() {
   CHECK(guard < kMaxPolls);
 
   const World& result = playback.world();
-  CHECK(result.units.at(1).state() == BattleUnit::State::Finished);
-  CHECK_EQ(result.units.at(1).position().first, 0);
-  CHECK_EQ(result.units.at(1).position().second, 2);
-  CHECK(result.units.at(2).state() == BattleUnit::State::Finished);
-  CHECK_EQ(result.units.at(2).position().first, 10);
-  CHECK_EQ(result.units.at(2).position().second, 10);
+  CHECK(result.units.at(1)->state() == AbstractUnit::State::Finished);
+  CHECK_EQ(result.units.at(1)->position().first, 0);
+  CHECK_EQ(result.units.at(1)->position().second, 2);
+  CHECK(result.units.at(2)->state() == AbstractUnit::State::Finished);
+  CHECK_EQ(result.units.at(2)->position().first, 10);
+  CHECK_EQ(result.units.at(2)->position().second, 10);
 }
 
 void test_handoff_at_start() {
@@ -283,7 +285,7 @@ void test_handoff_at_start() {
 
   std::unique_ptr<World> handed = simulation.release_world();
   CHECK(handed != nullptr);
-  CHECK(handed->units.at(1).state() == BattleUnit::State::Moving);
+  CHECK(handed->units.at(1)->state() == AbstractUnit::State::Moving);
 
   AnchorSimulation playback(std::move(handed));
   CHECK(!playback.complete());
@@ -295,9 +297,9 @@ void test_handoff_at_start() {
   CHECK(guard < kMaxPolls);
 
   const World& result = playback.world();
-  CHECK(result.units.at(1).state() == BattleUnit::State::Finished);
-  CHECK_EQ(result.units.at(1).position().first, 0);
-  CHECK_EQ(result.units.at(1).position().second, 3);
+  CHECK(result.units.at(1)->state() == AbstractUnit::State::Finished);
+  CHECK_EQ(result.units.at(1)->position().first, 0);
+  CHECK_EQ(result.units.at(1)->position().second, 3);
 }
 
 void test_handoff_without_path() {
@@ -317,14 +319,14 @@ void test_handoff_without_path() {
 
   std::unique_ptr<World> handed = simulation.release_world();
   CHECK(handed != nullptr);
-  const std::pair<int, int> start = handed->units.at(1).position();
+  const std::pair<int, int> start = handed->units.at(1)->position();
   AnchorSimulation playback(std::move(handed));
   CHECK(playback.complete());
   playback.step();
   const World& result = playback.world();
-  CHECK(result.units.at(1).state() == BattleUnit::State::Failed);
-  CHECK_EQ(result.units.at(1).position().first, start.first);
-  CHECK_EQ(result.units.at(1).position().second, start.second);
+  CHECK(result.units.at(1)->state() == AbstractUnit::State::Failed);
+  CHECK_EQ(result.units.at(1)->position().first, start.first);
+  CHECK_EQ(result.units.at(1)->position().second, start.second);
 }
 
 void test_reset() {
@@ -341,12 +343,14 @@ void test_reset() {
   CHECK(simulation.reset());
   CHECK_EQ(simulation.ticks(), 0);
   CHECK(!simulation.search_complete());
-  const UnitSearchView& view = simulation.view(1);
-  CHECK(view.state == BattleUnit::State::Ready);
+  const SearchSnapshot& view = simulation.view(1);
+  CHECK(view.state == AbstractUnit::State::Ready);
+  CHECK(view.algorithm == GridAlgorithm::AStar);
+  CHECK(simulation.world().algorithm() == GridAlgorithm::AStar);
   CHECK(view.open.empty());
   CHECK(view.closed.empty());
-  CHECK_EQ(simulation.world().units.at(1).position().first, 0);
-  CHECK_EQ(simulation.world().units.at(1).position().second, 0);
+  CHECK_EQ(simulation.world().units.at(1)->position().first, 0);
+  CHECK_EQ(simulation.world().units.at(1)->position().second, 0);
 }
 
 }  // namespace

@@ -6,7 +6,7 @@ Design and implement a path-finding algorithm for battle units in a Real-Time St
 
 ## Approach
 
-The design is object-oriented: `TerrainGrid` holds the map tiles, `BattleUnit` holds one unit and its A* search, and `World` owns both and mediates simultaneous moves; the `anchor-boat` CLI outputs each unit's path as JSON, and `anchor` is the interactive visual front end.
+The design is object-oriented: `TerrainGrid` holds the map tiles, an `AbstractUnit` hierarchy owns unit movement and grid search (`AStarUnit` today), and `World` owns both and mediates simultaneous moves; the `anchor-boat` CLI outputs each unit's path as JSON, and `anchor` is the interactive visual front end.
 
 ## Build
 
@@ -67,11 +67,11 @@ their controls, and map/multi-unit rules.
 │   ├── anchor.cpp              Front end controller, window wrapper, draw helpers
 │   ├── core/                   Domain: no raylib, no CLI
 │   │   ├── world.hpp/.cpp          JSON factories, World ownership, unit polling
-│   │   ├── battle-units.hpp/.cpp   BattleUnit and incremental A* state
+│   │   ├── battle-units.hpp/.cpp   AbstractUnit, AStarUnit, factory, snapshots
 │   │   └── terrain.hpp             TerrainGrid tile data (header-only)
 │   └── frontend/               Headless playback, no raylib
 │       ├── anchor-simulation.hpp/.cpp  Headless playback; owns World; pre-solves
-│       ├── search-simulation.hpp/.cpp  Per-tick A* search stepper and views
+│       ├── search-simulation.hpp/.cpp  Per-tick search stepper and views
 │       └── anchor-playback.hpp     Playback state, fixed-step timing, HUD status
 ├── notes/
 │   ├── architecture-decisions.md   Architecture and tradeoffs
@@ -84,13 +84,14 @@ their controls, and map/multi-unit rules.
     ├── take_home_project_corrected.json  Valid single-unit demo map
     ├── multi_units_distinct.json         3 units, 3 targets
     ├── multi_units_common.json           3 units, 1 shared target
-    ├── edge-cases-test.cpp               Domain and A* CTest suite
+    ├── edge-cases-test.cpp               Domain and grid-search CTest suite
     ├── anchor-simulation-test.cpp         Front-end simulation/playback tests
     └── search-simulation-test.cpp        Search stepper, snapshots, handoff tests
 ```
 
 `World` owns the single `TerrainGrid`; units live in `World::units` keyed by ID.
-Each `BattleUnit` owns its A* open/closed/parent state and final `history`.
+Each concrete unit owns its search open/closed/parent state and final
+`history`; `SearchSnapshot` gives the front end an algorithm-neutral view.
 Sources sit under `src/core/` and `src/frontend/`; entry points stay in `src/`.
 The `src` directory is the single include root, so includes read
 `core/world.hpp` or `frontend/anchor-playback.hpp`.
@@ -99,7 +100,7 @@ The `src` directory is the single include root, so includes read
 ## Unit-Tests
 
 The tests are three C++ executables registered with CTest:
-`anchor-boat-tests` covers domain and A* edge cases,
+`anchor-boat-tests` covers domain and grid-search edge cases,
 `anchor-simulation-tests` covers the front-end simulation and playback, and
 `anchor-search-simulation-tests` covers the search stepper and handoff. They
 generate temporary map fixtures at runtime, so no extra large JSON files are

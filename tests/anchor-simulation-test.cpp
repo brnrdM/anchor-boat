@@ -124,14 +124,14 @@ void test_single_unit() {
   AnchorSimulation simulation(std::move(world));
 
   for (const auto& entry : simulation.world().units) {
-    const BattleUnit& unit = entry.second;
-    CHECK(unit.state() != BattleUnit::State::Ready);
-    CHECK(unit.state() != BattleUnit::State::Searching);
+    const AbstractUnit& unit = *entry.second;
+    CHECK(unit.state() != AbstractUnit::State::Ready);
+    CHECK(unit.state() != AbstractUnit::State::Searching);
   }
 
   std::map<int, std::pair<int, int>> before;
   for (const auto& entry : simulation.world().units) {
-    before.emplace(entry.first, entry.second.position());
+    before.emplace(entry.first, entry.second->position());
   }
 
   simulation.step();
@@ -139,7 +139,7 @@ void test_single_unit() {
 
   bool moved = false;
   for (const auto& entry : simulation.world().units) {
-    moved = moved || entry.second.position() != before.at(entry.first);
+    moved = moved || entry.second->position() != before.at(entry.first);
   }
   CHECK(moved);
 
@@ -151,24 +151,24 @@ void test_single_unit() {
 
   CHECK(simulation.complete());
   for (const auto& entry : simulation.world().units) {
-    const BattleUnit& unit = entry.second;
-    CHECK(unit.state() == BattleUnit::State::Finished ||
-          unit.state() == BattleUnit::State::Failed);
+    const AbstractUnit& unit = *entry.second;
+    CHECK(unit.state() == AbstractUnit::State::Finished ||
+          unit.state() == AbstractUnit::State::Failed);
   }
   CHECK_EQ(simulation.finished(), simulation.world().units.size());
 
   const int ticks = simulation.ticks();
-  std::vector<BattleUnit::State> states;
+  std::vector<AbstractUnit::State> states;
   for (const auto& entry : simulation.world().units) {
-    states.push_back(entry.second.state());
+    states.push_back(entry.second->state());
   }
 
   simulation.step();
   CHECK_EQ(simulation.ticks(), ticks);
 
-  std::vector<BattleUnit::State> after;
+  std::vector<AbstractUnit::State> after;
   for (const auto& entry : simulation.world().units) {
-    after.push_back(entry.second.state());
+    after.push_back(entry.second->state());
   }
   CHECK(states == after);
 }
@@ -187,9 +187,9 @@ void test_multi_unit_common_target() {
   CHECK_EQ(unit_count, std::size_t{3});
 
   for (const auto& entry : simulation.world().units) {
-    const BattleUnit& unit = entry.second;
-    CHECK(unit.state() != BattleUnit::State::Ready);
-    CHECK(unit.state() != BattleUnit::State::Searching);
+    const AbstractUnit& unit = *entry.second;
+    CHECK(unit.state() != AbstractUnit::State::Ready);
+    CHECK(unit.state() != AbstractUnit::State::Searching);
   }
 
   std::size_t polls = 0;
@@ -204,11 +204,11 @@ void test_multi_unit_common_target() {
   std::size_t finished = 0;
   std::set<std::pair<int, int>> positions;
   for (const auto& entry : simulation.world().units) {
-    const BattleUnit& unit = entry.second;
-    const BattleUnit::State state = unit.state();
-    CHECK(state == BattleUnit::State::Finished ||
-          state == BattleUnit::State::Failed);
-    if (state == BattleUnit::State::Finished) {
+    const AbstractUnit& unit = *entry.second;
+    const AbstractUnit::State state = unit.state();
+    CHECK(state == AbstractUnit::State::Finished ||
+          state == AbstractUnit::State::Failed);
+    if (state == AbstractUnit::State::Finished) {
       ++finished;
     }
     CHECK(positions.insert(unit.position()).second);
@@ -229,8 +229,8 @@ void test_unreachable_target() {
   CHECK_EQ(world->units.size(), std::size_t{1});
 
   AnchorSimulation simulation(std::move(world));
-  const BattleUnit& unit = simulation.world().units.at(1);
-  CHECK(unit.state() == BattleUnit::State::Failed);
+  const AbstractUnit& unit = *simulation.world().units.at(1);
+  CHECK(unit.state() == AbstractUnit::State::Failed);
   CHECK_EQ(simulation.finished(), std::size_t{1});
   CHECK(simulation.complete());
 }

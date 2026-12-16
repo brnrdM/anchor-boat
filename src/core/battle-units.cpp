@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <limits>
+#include <sstream>
 
 #include "terrain.hpp"
 
@@ -13,10 +14,40 @@ constexpr int kUnreachable = std::numeric_limits<int>::max();
 
 }  // namespace
 
-BattleUnit::BattleUnit(int pos_x, int pos_y, int target_x, int target_y)
+AbstractUnit::AbstractUnit(int pos_x, int pos_y, int target_x, int target_y)
     : pos_x(pos_x), pos_y(pos_y), target_x(target_x), target_y(target_y) {}
 
-BattleUnit::State BattleUnit::step_algorithm(const TerrainGrid& terrain) {
+std::pair<int, int> AbstractUnit::next_position() const {
+  if (_state != State::Moving || _path_index >= _history.size()) {
+    return {pos_x, pos_y};
+  }
+  return _history[_path_index];
+}
+
+void AbstractUnit::advance() {
+  if (_state != State::Moving || _path_index >= _history.size()) {
+    return;
+  }
+
+  pos_x = _history[_path_index].first;
+  pos_y = _history[_path_index].second;
+  ++_path_index;
+
+  if (pos_x == target_x && pos_y == target_y) {
+    _state = State::Finished;
+  }
+}
+
+void AbstractUnit::fail() {
+  if (_state == State::Moving) {
+    _state = State::Failed;
+  }
+}
+
+AStarUnit::AStarUnit(int pos_x, int pos_y, int target_x, int target_y)
+    : AbstractUnit(pos_x, pos_y, target_x, target_y) {}
+
+AStarUnit::State AStarUnit::step_algorithm(const TerrainGrid& terrain) {
   if (_state == State::Finished || _state == State::Failed ||
       _state == State::Moving) {
     return _state;
@@ -44,6 +75,10 @@ BattleUnit::State BattleUnit::step_algorithm(const TerrainGrid& terrain) {
   }
   _closed[node_index] = true;
   _last_expanded = {node.x, node.y};
+
+  const std::pair<int, int> parent = parent_of(node.x, node.y);
+  _closed_entries.push_back(
+      {node.x, node.y, _g[node_index], parent.first, parent.second});
 
   if (node.x == target_x && node.y == target_y) {
     reconstruct_path();
@@ -77,7 +112,7 @@ BattleUnit::State BattleUnit::step_algorithm(const TerrainGrid& terrain) {
   return _state;
 }
 
-void BattleUnit::initialize_path_finding(const TerrainGrid& terrain) {
+void AStarUnit::initialize_path_finding(const TerrainGrid& terrain) {
   _width = terrain.tile_width;
   const std::size_t count = static_cast<std::size_t>(_width) *
                             static_cast<std::size_t>(terrain.tile_height);
@@ -85,6 +120,7 @@ void BattleUnit::initialize_path_finding(const TerrainGrid& terrain) {
   _parent.assign(count, -1);
   _closed.assign(count, false);
   _open = {};
+  _closed_entries.clear();
   _history.clear();
   _last_expanded = {-1, -1};
   _path_index = 0;
@@ -101,15 +137,28 @@ void BattleUnit::initialize_path_finding(const TerrainGrid& terrain) {
   _state = State::Searching;
 }
 
-int BattleUnit::heuristic(int x, int y) const {
+int AStarUnit::heuristic(int x, int y) const {
   return std::abs(x - target_x) + std::abs(y - target_y);
 }
 
-int BattleUnit::index(int x, int y) const {
+int AStarUnit::index(int x, int y) const {
   return y * _width + x;
 }
 
-void BattleUnit::reconstruct_path() {
+std::pair<int, int> AStarUnit::parent_of(int x, int y) const {
+  if (x < 0 || y < 0 || x >= _width) {
+    return {-1, -1};
+  }
+  const int tile = index(x, y);
+  if (tile < 0 || static_cast<std::size_t>(tile) >= _parent.size()) {
+    return {-1, -1};
+  }
+  const int parent = _parent[static_cast<std::size_t>(tile)];
+  return parent < 0 ? std::pair<int, int>{-1, -1}
+                    : std::pair<int, int>{parent % _width, parent / _width};
+}
+
+void AStarUnit::reconstruct_path() {
   _history.clear();
 
   int current = index(target_x, target_y);
@@ -123,71 +172,13 @@ void BattleUnit::reconstruct_path() {
   _state = _history.size() <= 1 ? State::Finished : State::Moving;
 }
 
-std::pair<int, int> BattleUnit::next_position() const {
-  if (_state != State::Moving || _path_index >= _history.size()) {
-    return {pos_x, pos_y};
-  }
-  return _history[_path_index];
-}
+SearchSnapshot AStarUnit::snapshot() const {
+  SearchSnapshot view;
+  view.state = _state;
+  view.algorithm = GridAlgorithm::AStar;
+  view.expanded = _last_expanded;
+  view.closed = _closed_entries;
 
-void BattleUnit::advance() {
-  if (_state != State::Moving || _path_index >= _history.size()) {
-    return;
-  }
-
-  pos_x = _history[_path_index].first;
-  pos_y = _history[_path_index].second;
-  ++_path_index;
-
-  if (pos_x == target_x && pos_y == target_y) {
-    _state = State::Finished;
-  }
-}
-
-void BattleUnit::fail() {
-  if (_state == State::Moving) {
-    _state = State::Failed;
-  }
-}
-
-bool BattleUnit::closed_at(int x, int y) const {
-  if (x < 0 || y < 0 || x >= _width) {
-    return false;
-  }
-  const int tile = index(x, y);
-  if (tile < 0 || static_cast<std::size_t>(tile) >= _closed.size()) {
-    return false;
-  }
-  return _closed[static_cast<std::size_t>(tile)];
-}
-
-int BattleUnit::g_at(int x, int y) const {
-  if (x < 0 || y < 0 || x >= _width) {
-    return -1;
-  }
-  const int tile = index(x, y);
-  if (tile < 0 || static_cast<std::size_t>(tile) >= _g.size()) {
-    return -1;
-  }
-  const int cost = _g[static_cast<std::size_t>(tile)];
-  return cost == kUnreachable ? -1 : cost;
-}
-
-std::pair<int, int> BattleUnit::parent_at(int x, int y) const {
-  if (x < 0 || y < 0 || x >= _width) {
-    return {-1, -1};
-  }
-  const int tile = index(x, y);
-  if (tile < 0 || static_cast<std::size_t>(tile) >= _parent.size()) {
-    return {-1, -1};
-  }
-  const int parent = _parent[static_cast<std::size_t>(tile)];
-  return parent < 0 ? std::pair<int, int>{-1, -1}
-                    : std::pair<int, int>{parent % _width, parent / _width};
-}
-
-std::vector<BattleUnit::OpenEntry> BattleUnit::frontier() const {
-  std::vector<OpenEntry> entries;
   auto queue = _open;
   while (!queue.empty()) {
     const OpenNode node = queue.top();
@@ -196,15 +187,31 @@ std::vector<BattleUnit::OpenEntry> BattleUnit::frontier() const {
     if (_closed[static_cast<std::size_t>(tile)]) {
       continue;
     }
-    const int g = _g[static_cast<std::size_t>(tile)];
-    if (g == kUnreachable) {
+    const int cost = _g[static_cast<std::size_t>(tile)];
+    if (cost == kUnreachable) {
       continue;
     }
-    const int h = heuristic(node.x, node.y);
-    if (g + h != node.f) {
+    const int estimate = heuristic(node.x, node.y);
+    if (cost + estimate != node.f) {
       continue;  // stale entry from a higher-cost visit
     }
-    entries.push_back({node.x, node.y, g, h, node.f});
+    view.open.push_back({node.x, node.y, cost, estimate, node.f});
   }
-  return entries;
+  return view;
+}
+
+std::unique_ptr<AbstractUnit> BattleUnitFactory::createUnit(
+    GridAlgorithm algorithm, int pos_x, int pos_y, int target_x, int target_y,
+    std::stringstream& error_msg) {
+  switch (algorithm) {
+    case GridAlgorithm::AStar:
+      return std::make_unique<AStarUnit>(pos_x, pos_y, target_x, target_y);
+    case GridAlgorithm::Dijkstra:
+    case GridAlgorithm::Bfs:
+    case GridAlgorithm::Dfs:
+      error_msg << "unsupported grid algorithm";
+      return nullptr;
+  }
+  error_msg << "unknown grid algorithm";
+  return nullptr;
 }

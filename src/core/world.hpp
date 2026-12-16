@@ -1,26 +1,13 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "battle-units.hpp"
 #include "terrain.hpp"
-
-class BattleUnitFactory {
- public:
-  /**
-   * @brief Create one unit per start, pairing targets.
-   * @param terrain Source terrain; must not be null.
-   * @param units Receives units keyed by ID starting at 1.
-   * @param error_msg Receives an error message on failure.
-   * @return True on success.
-   */
-  static bool createUnits(TerrainGrid* terrain,
-                          std::map<int, BattleUnit>& units,
-                          std::stringstream& error_msg);
-};
 
 class TerrainGridFactory {
  public:
@@ -37,11 +24,20 @@ class TerrainGridFactory {
 class World {
  public:
   /**
-   * @brief Load terrain and create one unit per start.
+   * @brief Load terrain and create A* units, one per start.
    * @param file_name Input JSON path.
    * @param error_msg Receives an error message on failure.
    */
   World(const std::string& file_name, std::stringstream& error_msg);
+
+  /**
+   * @brief Load terrain and create units with the selected algorithm.
+   * @param file_name Input JSON path.
+   * @param algorithm Search algorithm for every unit.
+   * @param error_msg Receives an error message on failure.
+   */
+  World(const std::string& file_name, GridAlgorithm algorithm,
+        std::stringstream& error_msg);
   ~World();
 
   World(const World&) = delete;
@@ -59,26 +55,43 @@ class World {
   const TerrainGrid* terrain() const { return _terrain; }
 
   /**
+   * @brief Search algorithm selected for this world's units.
+   */
+  GridAlgorithm algorithm() const { return _algorithm; }
+
+  /**
    * @brief Advance one simulation tick for all units.
    * @param finished_unit_ids Receives IDs that reached Finished or Failed.
    */
   void poll(std::vector<int>& finished_unit_ids);
 
-  std::map<int, BattleUnit> units;
+  UnitMap units;
 
  private:
   TerrainGrid* _terrain = nullptr;
+  GridAlgorithm _algorithm = GridAlgorithm::AStar;
   bool _valid = false;
 };
 
 class WorldFactory {
  public:
   /**
-   * @brief Load a world from a JSON file.
+   * @brief Load an A* world from a JSON file.
    * @param file_name Input JSON path.
    * @param error_msg Receives an error message on failure.
    * @return New world, or nullptr on error.
    */
   static World* createWorld(const std::string& file_name,
+                            std::stringstream& error_msg);
+
+  /**
+   * @brief Load a world with the selected algorithm from a JSON file.
+   * @param file_name Input JSON path.
+   * @param algorithm Search algorithm for every unit.
+   * @param error_msg Receives an error message on failure.
+   * @return New world, or nullptr on error.
+   */
+  static World* createWorld(const std::string& file_name,
+                            GridAlgorithm algorithm,
                             std::stringstream& error_msg);
 };

@@ -101,8 +101,8 @@ int main(int argc, char* argv[]) {
       continue;
     }
 
-    const BattleUnit& unit = found->second;
-    const bool failed = unit.state() == BattleUnit::State::Failed;
+    const AbstractUnit& unit = *found->second;
+    const bool failed = unit.state() == AbstractUnit::State::Failed;
 
     std::cout << "unit " << id << ':';
     nlohmann::json entry;

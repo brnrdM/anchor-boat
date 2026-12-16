@@ -100,8 +100,8 @@ TerrainGrid* TerrainGridFactory::createTerrain(const std::string& file_name,
                          std::move(starts), std::move(targets));
 }
 
-bool BattleUnitFactory::createUnits(TerrainGrid* terrain,
-                                    std::map<int, BattleUnit>& units,
+bool BattleUnitFactory::createUnits(TerrainGrid* terrain, UnitMap& units,
+                                    GridAlgorithm algorithm,
                                     std::stringstream& error_msg) {
   if (terrain == nullptr) {
     error_msg << "cannot create units without terrain";
@@ -122,20 +122,30 @@ bool BattleUnitFactory::createUnits(TerrainGrid* terrain,
   for (std::size_t i = 0; i < starts.size(); ++i) {
     const std::pair<int, int>& target =
         targets.size() == 1 ? targets.front() : targets[i];
+    std::unique_ptr<AbstractUnit> unit = BattleUnitFactory::createUnit(
+        algorithm, starts[i].first, starts[i].second, target.first,
+        target.second, error_msg);
+    if (unit == nullptr) {
+      return false;
+    }
     const int id = static_cast<int>(i) + 1;
-    units.insert_or_assign(id, BattleUnit(starts[i].first, starts[i].second,
-                                          target.first, target.second));
+    units.insert_or_assign(id, std::move(unit));
   }
   return true;
 }
 
-World::World(const std::string& file_name, std::stringstream& error_msg) {
+World::World(const std::string& file_name, std::stringstream& error_msg)
+    : World(file_name, GridAlgorithm::AStar, error_msg) {}
+
+World::World(const std::string& file_name, GridAlgorithm algorithm,
+             std::stringstream& error_msg)
+    : _algorithm(algorithm) {
   _terrain = TerrainGridFactory::createTerrain(file_name, error_msg);
   if (_terrain == nullptr) {
     return;
   }
 
-  if (!BattleUnitFactory::createUnits(_terrain, units, error_msg)) {
+  if (!BattleUnitFactory::createUnits(_terrain, units, algorithm, error_msg)) {
     delete _terrain;
     _terrain = nullptr;
     return;
@@ -155,16 +165,16 @@ void World::poll(std::vector<int>& finished_unit_ids) {
 
   // Search phase: one A* iteration per searching unit.
   for (auto& [id, unit] : units) {
-    const BattleUnit::State before = unit.state();
-    if (before != BattleUnit::State::Ready &&
-        before != BattleUnit::State::Searching) {
+    const AbstractUnit::State before = unit->state();
+    if (before != AbstractUnit::State::Ready &&
+        before != AbstractUnit::State::Searching) {
       continue;
     }
 
-    unit.step_algorithm(*_terrain);
-    const BattleUnit::State after = unit.state();
-    if (after == BattleUnit::State::Finished ||
-        after == BattleUnit::State::Failed) {
+    unit->step_algorithm(*_terrain);
+    const AbstractUnit::State after = unit->state();
+    if (after == AbstractUnit::State::Finished ||
+        after == AbstractUnit::State::Failed) {
       finished_unit_ids.push_back(id);
     }
   }
@@ -173,9 +183,9 @@ void World::poll(std::vector<int>& finished_unit_ids) {
   std::map<int, std::pair<int, int>> next_tile;
   std::set<int> active;
   for (const auto& [id, unit] : units) {
-    if (unit.state() == BattleUnit::State::Moving) {
+    if (unit->state() == AbstractUnit::State::Moving) {
       active.insert(id);
-      next_tile.emplace(id, unit.next_position());
+      next_tile.emplace(id, unit->next_position());
     }
   }
 
@@ -204,7 +214,7 @@ void World::poll(std::vector<int>& finished_unit_ids) {
     std::set<std::pair<int, int>> stationary;
     for (const auto& [id, unit] : units) {
       if (active.find(id) == active.end()) {
-        stationary.insert(unit.position());
+        stationary.insert(unit->position());
       }
     }
 
@@ -227,8 +237,8 @@ void World::poll(std::vector<int>& finished_unit_ids) {
   const bool moved = !active.empty();
   for (const int id : active) {
     auto unit = units.find(id);
-    unit->second.advance();
-    if (unit->second.state() == BattleUnit::State::Finished) {
+    unit->second->advance();
+    if (unit->second->state() == AbstractUnit::State::Finished) {
       finished_unit_ids.push_back(id);
     }
   }
@@ -237,17 +247,17 @@ void World::poll(std::vector<int>& finished_unit_ids) {
   bool moving_pending = false;
   for (const auto& [id, unit] : units) {
     search_pending = search_pending ||
-                     unit.state() == BattleUnit::State::Ready ||
-                     unit.state() == BattleUnit::State::Searching;
+                     unit->state() == AbstractUnit::State::Ready ||
+                     unit->state() == AbstractUnit::State::Searching;
     moving_pending =
-        moving_pending || unit.state() == BattleUnit::State::Moving;
+        moving_pending || unit->state() == AbstractUnit::State::Moving;
   }
 
   // No searching and no movement means the remaining movers can never progress.
   if (!search_pending && moving_pending && !moved) {
     for (auto& [id, unit] : units) {
-      if (unit.state() == BattleUnit::State::Moving) {
-        unit.fail();
+      if (unit->state() == AbstractUnit::State::Moving) {
+        unit->fail();
         finished_unit_ids.push_back(id);
       }
     }
@@ -256,7 +266,13 @@ void World::poll(std::vector<int>& finished_unit_ids) {
 
 World* WorldFactory::createWorld(const std::string& file_name,
                                  std::stringstream& error_msg) {
-  World* world = new World(file_name, error_msg);
+  return createWorld(file_name, GridAlgorithm::AStar, error_msg);
+}
+
+World* WorldFactory::createWorld(const std::string& file_name,
+                                 GridAlgorithm algorithm,
+                                 std::stringstream& error_msg) {
+  World* world = new World(file_name, algorithm, error_msg);
   if (!world->valid()) {
     delete world;
     return nullptr;
