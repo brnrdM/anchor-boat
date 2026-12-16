@@ -12,6 +12,10 @@
 
 #include <raylib.h>
 
+#ifdef ANCHOR_WEB_MAP
+#include <emscripten.h>
+#endif
+
 #include "core/world.hpp"
 #include "frontend/anchor-playback.hpp"
 #include "frontend/anchor-simulation.hpp"
@@ -279,6 +283,9 @@ class AnchorApp {
       advance_playback(simulation_, ui_, GetFrameTime());
       draw();
       if (quit) {
+#ifdef ANCHOR_WEB_MAP
+        emscripten_run_script("window.location.reload()");
+#endif
         break;
       }
     }

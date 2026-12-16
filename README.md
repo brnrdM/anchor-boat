@@ -32,7 +32,7 @@ Serve `build-web/` and open `anchor.html`:
 python3 -m http.server -d build-web/ 8000
 ```
 
-It opens a home page: **Import** loads a local JSON map, and **Editor** is disabled for now.
+It opens a home page: **Import** loads a local JSON map, and **Editor** is disabled for now. **Quit** returns to the home page.
 
 ## Run
 
