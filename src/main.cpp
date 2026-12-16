@@ -9,7 +9,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "world.hpp"
+#include "core/world.hpp"
 
 struct Options {
   std::string input_file;

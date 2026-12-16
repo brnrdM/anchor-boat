@@ -55,7 +55,8 @@ class World {
   /**
    * @brief Get the owned terrain. @return Terrain, or nullptr.
    */
-  TerrainGrid* terrain() const { return _terrain; }
+  TerrainGrid* terrain() { return _terrain; }
+  const TerrainGrid* terrain() const { return _terrain; }
 
   /**
    * @brief Advance one simulation tick for all units.

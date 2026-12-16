@@ -9,7 +9,6 @@
 
 namespace {
 
-constexpr float kElevated = 3.0f;
 constexpr int kUnreachable = std::numeric_limits<int>::max();
 
 }  // namespace
@@ -57,7 +56,7 @@ BattleUnit::State BattleUnit::step_algorithm(const TerrainGrid& terrain) {
   for (int direction = 0; direction < 4; ++direction) {
     const int x = node.x + kDx[direction];
     const int y = node.y + kDy[direction];
-    if (!is_walkable(terrain, x, y)) {
+    if (!terrain.is_walkable(x, y)) {
       continue;
     }
 
@@ -88,8 +87,8 @@ void BattleUnit::initialize_path_finding(const TerrainGrid& terrain) {
   _history.clear();
   _path_index = 0;
 
-  if (!is_walkable(terrain, pos_x, pos_y) ||
-      !is_walkable(terrain, target_x, target_y)) {
+  if (!terrain.is_walkable(pos_x, pos_y) ||
+      !terrain.is_walkable(target_x, target_y)) {
     _state = State::Failed;
     return;
   }
@@ -98,15 +97,6 @@ void BattleUnit::initialize_path_finding(const TerrainGrid& terrain) {
   _g[start] = 0;
   _open.push({pos_x, pos_y, heuristic(pos_x, pos_y)});
   _state = State::Searching;
-}
-
-bool BattleUnit::is_walkable(const TerrainGrid& terrain, int x, int y) const {
-  if (x < 0 || y < 0 || x >= terrain.tile_width || y >= terrain.tile_height) {
-    return false;
-  }
-  return terrain
-             .data[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] !=
-         kElevated;
 }
 
 int BattleUnit::heuristic(int x, int y) const {

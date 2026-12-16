@@ -12,9 +12,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include "battle-units.hpp"
-#include "terrain.hpp"
-#include "world.hpp"
+#include "core/battle-units.hpp"
+#include "core/terrain.hpp"
+#include "core/world.hpp"
 
 /*
  *  Edge cases covered:
@@ -34,10 +34,10 @@
 
 namespace {
 
-constexpr float kGround = -1.0f;
-constexpr float kElevated = 3.0f;
-constexpr float kStart = 8.3f;
-constexpr float kTarget = 0.5f;
+constexpr float kGround = TerrainGrid::kGround;
+constexpr float kElevated = TerrainGrid::kElevated;
+constexpr float kStart = TerrainGrid::kStart;
+constexpr float kTarget = TerrainGrid::kTarget;
 constexpr std::size_t kMaxPolls = 1000000;
 
 int failures = 0;

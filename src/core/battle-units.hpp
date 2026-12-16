@@ -89,7 +89,6 @@ class BattleUnit {
     }
   };
 
-  bool is_walkable(const TerrainGrid& terrain, int x, int y) const;
   int heuristic(int x, int y) const;
   int index(int x, int y) const;
   void reconstruct_path();

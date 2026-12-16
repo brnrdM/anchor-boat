@@ -12,13 +12,16 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(json)
 
-add_executable(anchor-boat src/main.cpp src/world.cpp src/battle-units.cpp)
+set(ANCHOR_BOAT_CORE src/core/world.cpp src/core/battle-units.cpp)
+
+add_executable(anchor-boat src/main.cpp ${ANCHOR_BOAT_CORE})
+target_include_directories(anchor-boat PRIVATE src)
 target_link_libraries(anchor-boat PRIVATE nlohmann_json::nlohmann_json)
 
 enable_testing()
 
-add_executable(anchor-boat-tests tests/edge-cases-test.cpp src/world.cpp
-                                src/battle-units.cpp)
+add_executable(anchor-boat-tests tests/edge-cases-test.cpp
+                                ${ANCHOR_BOAT_CORE})
 target_include_directories(anchor-boat-tests PRIVATE src)
 target_compile_definitions(
   anchor-boat-tests PRIVATE

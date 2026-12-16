@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
@@ -9,6 +10,25 @@ class TerrainGrid {
   // Minimum map size, in tiles.
   static constexpr int tile_min_width = 32;
   static constexpr int tile_min_height = 32;
+
+  static constexpr float kGround = -1.0f;
+  static constexpr float kElevated = 3.0f;
+  static constexpr float kStart = 8.3f;
+  static constexpr float kTarget = 0.5f;
+
+  /**
+   * @brief Check whether a tile can be entered.
+   * @param x Column.
+   * @param y Row.
+   * @return False for out-of-bounds or elevated tiles.
+   */
+  bool is_walkable(int x, int y) const {
+    if (x < 0 || y < 0 || x >= tile_width || y >= tile_height) {
+      return false;
+    }
+    return data[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] !=
+           kElevated;
+  }
 
   /**
    * @brief Create a terrain grid.

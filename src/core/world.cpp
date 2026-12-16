@@ -10,15 +10,6 @@
 
 #include <nlohmann/json.hpp>
 
-namespace {
-
-constexpr float kGround = -1.0f;
-constexpr float kElevated = 3.0f;
-constexpr float kStart = 8.3f;
-constexpr float kTarget = 0.5f;
-
-}  // namespace
-
 TerrainGrid* TerrainGridFactory::createTerrain(const std::string& file_name,
                                                std::stringstream& error_msg) {
   auto fail = [&error_msg](const std::string& message) -> TerrainGrid* {
@@ -77,11 +68,12 @@ TerrainGrid* TerrainGridFactory::createTerrain(const std::string& file_name,
                     std::to_string(y));
       }
       const float value = tile.get<float>();
-      if (value == kStart) {
+      if (value == TerrainGrid::kStart) {
         starts.emplace_back(x, y);
-      } else if (value == kTarget) {
+      } else if (value == TerrainGrid::kTarget) {
         targets.emplace_back(x, y);
-      } else if (value != kGround && value != kElevated) {
+      } else if (value != TerrainGrid::kGround &&
+                 value != TerrainGrid::kElevated) {
         return fail("invalid tile at " + std::to_string(x) + "," +
                     std::to_string(y));
       }
