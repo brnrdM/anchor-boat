@@ -26,7 +26,7 @@
 │   ├── editor/                 Native map editor, raylib plus the draft
 │   │   ├── main.cpp                Window, palette, paint, File/Edit menus
 │   │   ├── terrain-draft.hpp/.cpp  Editable draft; load/save, memento seam
-│   │   └── generation/             Binary WFC terrain generation
+│   │   └── generation/             Binary WFC terrain generation and weight dialog
 │   └── ui/                     raylib UI
 │       ├── app.hpp/.cpp            AnchorApp controller and frame loop
 │       ├── bars.hpp/.cpp           Bottom controls and status lines

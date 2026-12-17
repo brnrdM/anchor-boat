@@ -58,33 +58,24 @@ bool patterns_agree(const Pattern& current, const Pattern& neighbor, int dx,
   return true;
 }
 
-std::vector<Pattern> make_patterns() {
+bool is_pattern_allowed(int mask, int walls) {
+  return !(walls == 2 && (mask == 0b0110 || mask == 0b1001));
+}
+
+std::vector<Pattern> make_patterns(const WfcSettings& settings) {
   std::vector<Pattern> patterns;
   patterns.reserve(14);
 
   for (int mask = 0; mask < (1 << kPatternCells); ++mask) {
     const int walls = std::popcount(static_cast<unsigned>(mask));
-    if (walls == 2 && (mask == 0b0110 || mask == 0b1001)) {
-      continue;  // Diagonal pairs produce checkerboards.
+    if (!is_pattern_allowed(mask, walls)) {
+      continue;
     }
 
-    double weight = 0.0;
-    switch (walls) {
-      case 0:
-        weight = 12.0;
-        break;
-      case 1:
-        weight = 0.3;
-        break;
-      case 2:
-        weight = 2.0;
-        break;
-      case 3:
-        weight = 0.8;
-        break;
-      default:
-        weight = 0.2;
-        break;
+    const double weight =
+        settings.wall_weights[static_cast<std::size_t>(walls)];
+    if (weight <= 0.0) {
+      continue;
     }
     patterns.push_back(Pattern{static_cast<std::uint8_t>(mask), weight});
   }
@@ -480,14 +471,34 @@ void paint_fallback(TerrainDraft& draft) {
 
 }  // namespace
 
-void generate_wfc(TerrainDraft& draft, std::uint32_t seed) {
+std::vector<std::uint8_t> wfc_pattern_masks(int wall_count) {
+  std::vector<std::uint8_t> masks;
+  if (wall_count < 0 || wall_count > kPatternCells) {
+    return masks;
+  }
+
+  for (int mask = 0; mask < (1 << kPatternCells); ++mask) {
+    const int walls = std::popcount(static_cast<unsigned>(mask));
+    if (walls == wall_count && is_pattern_allowed(mask, walls)) {
+      masks.push_back(static_cast<std::uint8_t>(mask));
+    }
+  }
+  return masks;
+}
+
+void generate_wfc(TerrainDraft& draft, std::uint32_t seed,
+                  const WfcSettings& settings) {
   const int width = draft.width();
   const int height = draft.height();
   if (width <= 0 || height <= 0) {
     return;
   }
 
-  const std::vector<Pattern> patterns = make_patterns();
+  const std::vector<Pattern> patterns = make_patterns(settings);
+  if (patterns.empty()) {
+    paint_fallback(draft);
+    return;
+  }
   const auto compatible = make_compatibility(patterns);
 
   for (int attempt = 0; attempt < kAttemptCount; ++attempt) {

@@ -66,8 +66,9 @@ The map editor is a separate binary:
 map, or the default `map-<month>-<day>-<hour>-<minute>-<second>.json`.
 **File > Validate** reports whether the map would load and a short reason in
 the status line. Save itself does not validate; the simulation reports invalid
-maps. **Edit > Generate via WFC** replaces the terrain with connected ground
-and walls; it clears the Start and Target tiles, so place them afterward. The
+maps. **Edit > Generate via WFC** opens a weight dialog; **Generate** replaces
+the terrain with connected ground and walls; it clears the Start and Target
+tiles, so place them afterward. The
 web editor's **File > Simulate** item asks for an algorithm, saves the draft,
 and hands it to `anchor.html`; the native editor has no such item.
 

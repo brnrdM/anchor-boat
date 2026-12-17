@@ -67,6 +67,7 @@ if (EMSCRIPTEN)
 
   add_executable(anchor-editor src/editor/main.cpp
                               src/editor/terrain-draft.cpp
+                              src/editor/generation/generation-dialog.cpp
                               src/editor/generation/terrain-generation.cpp
                               src/ui/theme.cpp)
   target_include_directories(anchor-editor PRIVATE src)
@@ -144,6 +145,7 @@ else()
 
   add_executable(anchor-boat-editor src/editor/main.cpp
                                   src/editor/terrain-draft.cpp
+                                  src/editor/generation/generation-dialog.cpp
                                   src/editor/generation/terrain-generation.cpp
                                   src/ui/theme.cpp)
   target_include_directories(anchor-boat-editor PRIVATE src)

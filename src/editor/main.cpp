@@ -19,6 +19,7 @@
 #endif
 
 #include "core/terrain.hpp"
+#include "editor/generation/generation-dialog.hpp"
 #include "editor/generation/terrain-generation.hpp"
 #include "editor/terrain-draft.hpp"
 #include "ui/theme.hpp"
@@ -434,6 +435,7 @@ int run(TerrainDraft& draft, const std::string& path) {
   const Layout layout = compute_layout(draft);
   int selected = 1;
   Menu open_menu = Menu::kNone;
+  GenerationDialog generation_dialog;
   std::uint32_t generation_seed =
       static_cast<std::uint32_t>(std::random_device{}());
   bool stroking = false;
@@ -449,6 +451,17 @@ int run(TerrainDraft& draft, const std::string& path) {
 #endif
   };
   while (running && !WindowShouldClose()) {
+    const bool dialog_was_open = generation_dialog.is_open();
+    GenerationDialog::Action dialog_action = GenerationDialog::Action::kNone;
+    if (dialog_was_open) {
+      dialog_action = generation_dialog.update();
+    }
+    if (dialog_action == GenerationDialog::Action::kGenerate) {
+      generate_wfc(draft, generation_seed++, generation_dialog.settings());
+      message = "generated; place Start and Target";
+      message_until = GetTime() + 4.0;
+    }
+
     const Vector2 mouse = GetMousePosition();
     const bool left_pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     int hover_x = -1;
@@ -456,7 +469,7 @@ int run(TerrainDraft& draft, const std::string& path) {
     const bool over_grid = hovered_cell(draft, layout, mouse, hover_x, hover_y);
 
     int hovered_item = -1;
-    if (open_menu != Menu::kNone) {
+    if (!dialog_was_open && open_menu != Menu::kNone) {
       for (int index = 0; index < menu_item_count(open_menu); ++index) {
         if (CheckCollisionPointRec(mouse, menu_item_rect(open_menu, index))) {
           hovered_item = index;
@@ -466,7 +479,7 @@ int run(TerrainDraft& draft, const std::string& path) {
     }
 
     bool ui_click = false;
-    if (left_pressed) {
+    if (left_pressed && !dialog_was_open) {
       Menu clicked_menu = Menu::kNone;
       if (CheckCollisionPointRec(mouse, menu_button_rect(Menu::kFile))) {
         clicked_menu = Menu::kFile;
@@ -532,9 +545,7 @@ int run(TerrainDraft& draft, const std::string& path) {
             quit();
           }
         } else if (menu == Menu::kEdit && item == kGenerateItem) {
-          generate_wfc(draft, generation_seed++);
-          message = "generated; place Start and Target";
-          message_until = GetTime() + 4.0;
+          generation_dialog.open();
         }
       } else if (CheckCollisionPointRec(mouse, palette_rect())) {
         ui_click = true;
@@ -547,23 +558,25 @@ int run(TerrainDraft& draft, const std::string& path) {
       }
     }
 
-    if (open_menu != Menu::kNone && IsKeyPressed(KEY_ESCAPE)) {
-      open_menu = Menu::kNone;
-    } else if (IsKeyPressed(KEY_ESCAPE)) {
-      quit();
+    if (!dialog_was_open) {
+      if (open_menu != Menu::kNone && IsKeyPressed(KEY_ESCAPE)) {
+        open_menu = Menu::kNone;
+      } else if (IsKeyPressed(KEY_ESCAPE)) {
+        quit();
+      }
+
+      if (IsKeyPressed(KEY_ZERO)) {
+        selected = 0;
+      } else if (IsKeyPressed(KEY_ONE)) {
+        selected = 1;
+      } else if (IsKeyPressed(KEY_TWO)) {
+        selected = 2;
+      } else if (IsKeyPressed(KEY_THREE)) {
+        selected = 3;
+      }
     }
 
-    if (IsKeyPressed(KEY_ZERO)) {
-      selected = 0;
-    } else if (IsKeyPressed(KEY_ONE)) {
-      selected = 1;
-    } else if (IsKeyPressed(KEY_TWO)) {
-      selected = 2;
-    } else if (IsKeyPressed(KEY_THREE)) {
-      selected = 3;
-    }
-
-    if (open_menu == Menu::kNone) {
+    if (!dialog_was_open && open_menu == Menu::kNone) {
       if (left_pressed && over_grid && !ui_click) {
         stroking = true;
         last_painted = {-1, -1};
@@ -575,7 +588,8 @@ int run(TerrainDraft& draft, const std::string& path) {
                    kTools[selected].value);
       }
     }
-    if (IsMouseButtonUp(MOUSE_BUTTON_LEFT) || open_menu != Menu::kNone) {
+    if (IsMouseButtonUp(MOUSE_BUTTON_LEFT) || open_menu != Menu::kNone ||
+        dialog_was_open) {
       stroking = false;
       last_painted = {-1, -1};
     }
@@ -590,6 +604,7 @@ int run(TerrainDraft& draft, const std::string& path) {
     draw_palette(selected, font);
     draw_menu(open_menu, hovered_item, font);
     draw_status(draft, path, message, hover_x, hover_y, font);
+    generation_dialog.draw(font);
     EndDrawing();
   }
 
