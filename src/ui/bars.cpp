@@ -116,15 +116,15 @@ ControlsLayout controls_layout() {
 SimulateLayout simulate_layout() {
   const float y = GetScreenHeight() - kBarHeight + 8;
   const float height = kBarHeight - 16;
-  Rectangle skip{10, y, 165, height};
-  Rectangle pause{skip.x + skip.width + 8, y, 100, height};
+  Rectangle pause{10, y, 100, height};
   Rectangle step{pause.x + pause.width + 8, y, 70, height};
   Rectangle reset{step.x + step.width + 8, y, 70, height};
   Rectangle speed{reset.x + reset.width + 8, y, 195, height};
   Rectangle faster{speed.x + speed.width - 8 - 30, speed.y + 3, 30,
                    speed.height - 6};
   Rectangle slower{faster.x - 4 - 30, speed.y + 3, 30, speed.height - 6};
-  Rectangle quit{speed.x + speed.width + 8, y, 70, height};
+  Rectangle skip{speed.x + speed.width + 8, y, 165, height};
+  Rectangle quit{skip.x + skip.width + 8, y, 70, height};
   return {skip, pause, step, reset, speed, slower, faster, quit};
 }
 
@@ -155,12 +155,12 @@ void draw_simulate_controls(const SearchSimulation& simulation, int selected,
 
   DrawRectangle(0, GetScreenHeight() - kBarHeight, GetScreenWidth(), kBarHeight,
                 Color{0, 0, 0, 170});
-  draw_button(layout.skip, "Skip to playback", true, font);
   draw_button(layout.pause, ui.playback == Playback::Running ? "Pause" : "Run",
               !complete, font);
   draw_button(layout.step, "Step", !complete, font);
   draw_button(layout.reset, "Reset", true, font);
   draw_speed_group(layout.speed, layout.slower, layout.faster, ui, font);
+  draw_button(layout.skip, "Skip to playback", true, font);
   draw_button(layout.quit, "Quit", true, font);
   draw_search_status(simulation, selected, font);
 }

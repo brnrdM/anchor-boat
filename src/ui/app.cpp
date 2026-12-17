@@ -123,10 +123,6 @@ bool AnchorApp::handle_simulate_controls() {
   const bool complete = search_->search_complete();
   const ui::SimulateLayout layout = ui::simulate_layout();
 
-  if (ui::clicked(layout.skip, true)) {
-    handoff_to_playback();
-    return false;
-  }
   if (ui::clicked(layout.pause, !complete)) {
     ui_.playback =
         ui_.playback == Playback::Paused ? Playback::Running : Playback::Paused;
@@ -144,6 +140,10 @@ bool AnchorApp::handle_simulate_controls() {
   }
   if (ui::clicked(layout.faster, true)) {
     ui_.change_speed(1);
+  }
+  if (ui::clicked(layout.skip, true)) {
+    handoff_to_playback();
+    return false;
   }
 
   for (const auto& [id, rect] : ui::unit_chip_rects(search_->world())) {
