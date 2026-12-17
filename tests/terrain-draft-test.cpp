@@ -11,6 +11,7 @@
 
 #include "core/terrain.hpp"
 #include "core/world.hpp"
+#include "editor/generation/terrain-generation.hpp"
 #include "editor/terrain-draft.hpp"
 
 namespace {
@@ -83,6 +84,57 @@ int count_tiles(const TerrainDraft& draft, float value) {
     }
   }
   return count;
+}
+
+bool all_ground_connected(const TerrainDraft& draft) {
+  const int total = count_tiles(draft, kGround);
+  if (total == 0) {
+    return false;
+  }
+
+  std::vector<std::vector<bool>> visited(
+      static_cast<std::size_t>(draft.height()),
+      std::vector<bool>(static_cast<std::size_t>(draft.width()), false));
+  std::pair<int, int> start{-1, -1};
+  for (int y = 0; y < draft.height() && start.first < 0; ++y) {
+    for (int x = 0; x < draft.width(); ++x) {
+      if (draft.at(x, y) == kGround) {
+        start = {x, y};
+        break;
+      }
+    }
+  }
+  if (start.first < 0) {
+    return false;
+  }
+
+  std::vector<std::pair<int, int>> stack{start};
+  visited[static_cast<std::size_t>(start.second)]
+         [static_cast<std::size_t>(start.first)] = true;
+  int reached = 0;
+  while (!stack.empty()) {
+    const auto [x, y] = stack.back();
+    stack.pop_back();
+    ++reached;
+    static constexpr int kDx[] = {1, -1, 0, 0};
+    static constexpr int kDy[] = {0, 0, 1, -1};
+    for (int direction = 0; direction < 4; ++direction) {
+      const int next_x = x + kDx[direction];
+      const int next_y = y + kDy[direction];
+      if (next_x < 0 || next_y < 0 || next_x >= draft.width() ||
+          next_y >= draft.height()) {
+        continue;
+      }
+      const auto row = static_cast<std::size_t>(next_y);
+      const auto column = static_cast<std::size_t>(next_x);
+      if (draft.at(next_x, next_y) != kGround || visited[row][column]) {
+        continue;
+      }
+      visited[row][column] = true;
+      stack.emplace_back(next_x, next_y);
+    }
+  }
+  return reached == total;
 }
 
 bool contains(const std::vector<std::pair<int, int>>& positions, int x, int y) {
@@ -169,6 +221,31 @@ void test_round_trip_preserves_cells_and_validates() {
   CHECK(!terrain->is_walkable(wall_x, wall_y));
 }
 
+void test_generation_replaces_markers_and_connects_ground() {
+  TerrainDraft draft = TerrainDraft::make_new(32, "generated");
+  draft.paint(0, 0, kStart);
+  draft.paint(31, 31, kTarget);
+
+  generate_wfc(draft, 12345);
+
+  const int walls = count_tiles(draft, kElevated);
+  const int ground = count_tiles(draft, kGround);
+  CHECK_EQ(count_tiles(draft, kStart), 0);
+  CHECK_EQ(count_tiles(draft, kTarget), 0);
+  CHECK(walls > 0);
+  CHECK(ground > 0);
+  CHECK_EQ(walls + ground, 32 * 32);
+  CHECK(all_ground_connected(draft));
+
+  TerrainDraft same = TerrainDraft::make_new(32, "generated");
+  generate_wfc(same, 12345);
+  for (int y = 0; y < draft.height(); ++y) {
+    for (int x = 0; x < draft.width(); ++x) {
+      CHECK_EQ(same.at(x, y), draft.at(x, y));
+    }
+  }
+}
+
 void test_validation_reports_loader_rules() {
   TerrainDraft draft = TerrainDraft::make_new(32, "validate");
   CHECK_EQ(draft.validation_error().value_or(""),
@@ -203,6 +280,7 @@ void test_validation_reports_loader_rules() {
 int main() {
   test_round_trip_preserves_cells_and_validates();
   test_validation_reports_loader_rules();
+  test_generation_replaces_markers_and_connects_ground();
 
   if (failures != 0) {
     std::cerr << failures << " check(s) failed\n";

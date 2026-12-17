@@ -67,6 +67,7 @@ if (EMSCRIPTEN)
 
   add_executable(anchor-editor src/editor/main.cpp
                               src/editor/terrain-draft.cpp
+                              src/editor/generation/terrain-generation.cpp
                               src/ui/theme.cpp)
   target_include_directories(anchor-editor PRIVATE src)
   target_compile_definitions(anchor-editor PRIVATE
@@ -132,6 +133,7 @@ else()
 
   add_executable(terrain-draft-tests tests/terrain-draft-test.cpp
                                   src/editor/terrain-draft.cpp
+                                  src/editor/generation/terrain-generation.cpp
                                   ${ANCHOR_BOAT_CORE})
   target_include_directories(terrain-draft-tests PRIVATE src)
   target_compile_definitions(terrain-draft-tests PRIVATE
@@ -142,6 +144,7 @@ else()
 
   add_executable(anchor-boat-editor src/editor/main.cpp
                                   src/editor/terrain-draft.cpp
+                                  src/editor/generation/terrain-generation.cpp
                                   src/ui/theme.cpp)
   target_include_directories(anchor-boat-editor PRIVATE src)
   target_compile_definitions(anchor-boat-editor PRIVATE

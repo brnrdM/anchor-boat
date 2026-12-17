@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <iostream>
 #include <optional>
+#include <random>
 #include <string>
 
 #include <raylib.h>
@@ -17,6 +19,7 @@
 #endif
 
 #include "core/terrain.hpp"
+#include "editor/generation/terrain-generation.hpp"
 #include "editor/terrain-draft.hpp"
 #include "ui/theme.hpp"
 
@@ -31,15 +34,24 @@ constexpr int kTextSize = 16;
 constexpr int kMenuTextSize = 26;
 constexpr int kPaletteTextSize = 22;
 constexpr int kMenuItemHeight = 26;
-constexpr int kFileMenuWidth = 64;
-constexpr int kDropdownWidth = 140;
+constexpr int kMenuButtonWidth = 72;
+constexpr int kFileMenuWidth = 140;
+constexpr int kEditMenuWidth = 200;
+
+enum class Menu { kNone, kFile, kEdit };
+
+constexpr int kSaveItem = 0;
+constexpr int kValidateItem = 1;
 #ifdef ANCHOR_EDITOR_WEB
-constexpr int kMenuItemCount = 4;
 constexpr int kSimulateItem = 2;
+constexpr int kQuitItem = 3;
+constexpr int kFileMenuItemCount = 4;
 #else
-constexpr int kMenuItemCount = 3;
+constexpr int kQuitItem = 2;
+constexpr int kFileMenuItemCount = 3;
 #endif
-constexpr int kQuitItem = kMenuItemCount - 1;
+constexpr int kGenerateItem = 0;
+constexpr int kEditMenuItemCount = 1;
 
 const Color kBackground{18, 18, 20, 255};
 const Color kChrome{40, 42, 46, 255};
@@ -191,15 +203,28 @@ bool hovered_cell(const TerrainDraft& draft, const Layout& layout,
   return x >= 0 && y >= 0 && x < draft.width() && y < draft.height();
 }
 
-Rectangle file_button_rect() {
-  return Rectangle{0.0f, 0.0f, static_cast<float>(kFileMenuWidth),
+float menu_x(Menu menu) {
+  return menu == Menu::kEdit ? static_cast<float>(kMenuButtonWidth) : 0.0f;
+}
+
+int menu_width(Menu menu) {
+  return menu == Menu::kEdit ? kEditMenuWidth : kFileMenuWidth;
+}
+
+int menu_item_count(Menu menu) {
+  return menu == Menu::kEdit ? kEditMenuItemCount : kFileMenuItemCount;
+}
+
+Rectangle menu_button_rect(Menu menu) {
+  return Rectangle{menu_x(menu), 0.0f, static_cast<float>(kMenuButtonWidth),
                    static_cast<float>(kMenuBarHeight)};
 }
 
-Rectangle menu_item_rect(int index) {
-  return Rectangle{
-      0.0f, static_cast<float>(kMenuBarHeight + index * kMenuItemHeight),
-      static_cast<float>(kDropdownWidth), static_cast<float>(kMenuItemHeight)};
+Rectangle menu_item_rect(Menu menu, int index) {
+  return Rectangle{menu_x(menu),
+                   static_cast<float>(kMenuBarHeight + index * kMenuItemHeight),
+                   static_cast<float>(menu_width(menu)),
+                   static_cast<float>(kMenuItemHeight)};
 }
 
 Rectangle palette_rect() {
@@ -247,59 +272,49 @@ void draw_label(const Font& font, const char* text, float x, float y,
   DrawTextEx(font, text, Vector2{x, y}, static_cast<float>(size), 0, color);
 }
 
-void draw_menu(bool menu_open, int hovered_item, const Font& font) {
+void draw_menu(Menu open_menu, int hovered_item, const Font& font) {
   DrawRectangle(0, 0, GetScreenWidth(), kMenuBarHeight, kChrome);
-  const Rectangle file_button = file_button_rect();
-  const bool file_hovered =
-      CheckCollisionPointRec(GetMousePosition(), file_button);
-  if (menu_open || file_hovered) {
-    DrawRectangleRec(file_button, kChromeHighlight);
+  for (const Menu menu : {Menu::kFile, Menu::kEdit}) {
+    const Rectangle button = menu_button_rect(menu);
+    const bool hovered = CheckCollisionPointRec(GetMousePosition(), button);
+    if (open_menu == menu || hovered) {
+      DrawRectangleRec(button, kChromeHighlight);
+    }
+    draw_label(font, menu == Menu::kFile ? "File" : "Edit", button.x + 12.0f,
+               button.y + (kMenuBarHeight - kMenuTextSize) / 2.0f, RAYWHITE,
+               kMenuTextSize);
   }
-  draw_label(font, "File", file_button.x + 12.0f,
-             file_button.y + (kMenuBarHeight - kMenuTextSize) / 2.0f, RAYWHITE,
-             kMenuTextSize);
 
-  if (!menu_open) {
+  if (open_menu == Menu::kNone) {
     return;
   }
 
-  const Rectangle save_item = menu_item_rect(0);
-  const Rectangle validate_item = menu_item_rect(1);
+  const Rectangle dropdown{
+      menu_x(open_menu), static_cast<float>(kMenuBarHeight),
+      static_cast<float>(menu_width(open_menu)),
+      static_cast<float>(kMenuItemHeight * menu_item_count(open_menu))};
+  DrawRectangleRec(dropdown, kChrome);
+  DrawRectangleLinesEx(dropdown, 1.0f, kChromeBorder);
+
+  const char* file_labels[] = {
+      "Save",
+      "Validate",
 #ifdef ANCHOR_EDITOR_WEB
-  const Rectangle simulate_item = menu_item_rect(kSimulateItem);
+      "Simulate",
 #endif
-  const Rectangle quit_item = menu_item_rect(kQuitItem);
-  DrawRectangle(0, kMenuBarHeight, kDropdownWidth,
-                kMenuItemHeight * kMenuItemCount, kChrome);
-  DrawRectangleLinesEx(
-      Rectangle{0.0f, static_cast<float>(kMenuBarHeight),
-                static_cast<float>(kDropdownWidth),
-                static_cast<float>(kMenuItemHeight * kMenuItemCount)},
-      1.0f, kChromeBorder);
-  if (hovered_item == 0) {
-    DrawRectangleRec(save_item, kChromeHighlight);
+      "Quit",
+  };
+  const char* edit_labels[] = {"Generate via WFC"};
+  const char* const* labels =
+      open_menu == Menu::kFile ? file_labels : edit_labels;
+  for (int index = 0; index < menu_item_count(open_menu); ++index) {
+    const Rectangle item = menu_item_rect(open_menu, index);
+    if (hovered_item == index) {
+      DrawRectangleRec(item, kChromeHighlight);
+    }
+    draw_label(font, labels[index], item.x + 12.0f,
+               item.y + (kMenuItemHeight - kTextSize) / 2.0f, RAYWHITE);
   }
-  if (hovered_item == 1) {
-    DrawRectangleRec(validate_item, kChromeHighlight);
-  }
-#ifdef ANCHOR_EDITOR_WEB
-  if (hovered_item == kSimulateItem) {
-    DrawRectangleRec(simulate_item, kChromeHighlight);
-  }
-#endif
-  if (hovered_item == kQuitItem) {
-    DrawRectangleRec(quit_item, kChromeHighlight);
-  }
-  draw_label(font, "Save", save_item.x + 12.0f,
-             save_item.y + (kMenuItemHeight - kTextSize) / 2.0f, RAYWHITE);
-  draw_label(font, "Validate", validate_item.x + 12.0f,
-             validate_item.y + (kMenuItemHeight - kTextSize) / 2.0f, RAYWHITE);
-#ifdef ANCHOR_EDITOR_WEB
-  draw_label(font, "Simulate", simulate_item.x + 12.0f,
-             simulate_item.y + (kMenuItemHeight - kTextSize) / 2.0f, RAYWHITE);
-#endif
-  draw_label(font, "Quit", quit_item.x + 12.0f,
-             quit_item.y + (kMenuItemHeight - kTextSize) / 2.0f, RAYWHITE);
 }
 
 void draw_palette(int selected, const Font& font) {
@@ -418,7 +433,9 @@ int run(TerrainDraft& draft, const std::string& path) {
 
   const Layout layout = compute_layout(draft);
   int selected = 1;
-  bool menu_open = false;
+  Menu open_menu = Menu::kNone;
+  std::uint32_t generation_seed =
+      static_cast<std::uint32_t>(std::random_device{}());
   bool stroking = false;
   std::pair<int, int> last_painted{-1, -1};
   std::string message;
@@ -438,75 +455,87 @@ int run(TerrainDraft& draft, const std::string& path) {
     int hover_y = -1;
     const bool over_grid = hovered_cell(draft, layout, mouse, hover_x, hover_y);
 
-    const Rectangle save_item = menu_item_rect(0);
-    const Rectangle validate_item = menu_item_rect(1);
-#ifdef ANCHOR_EDITOR_WEB
-    const Rectangle simulate_item = menu_item_rect(kSimulateItem);
-#endif
-    const Rectangle quit_item = menu_item_rect(kQuitItem);
     int hovered_item = -1;
-    if (menu_open) {
-      if (CheckCollisionPointRec(mouse, save_item)) {
-        hovered_item = 0;
-      } else if (CheckCollisionPointRec(mouse, validate_item)) {
-        hovered_item = 1;
-#ifdef ANCHOR_EDITOR_WEB
-      } else if (CheckCollisionPointRec(mouse, simulate_item)) {
-        hovered_item = kSimulateItem;
-#endif
-      } else if (CheckCollisionPointRec(mouse, quit_item)) {
-        hovered_item = kQuitItem;
+    if (open_menu != Menu::kNone) {
+      for (int index = 0; index < menu_item_count(open_menu); ++index) {
+        if (CheckCollisionPointRec(mouse, menu_item_rect(open_menu, index))) {
+          hovered_item = index;
+          break;
+        }
       }
     }
 
     bool ui_click = false;
     if (left_pressed) {
-      if (menu_open) {
+      Menu clicked_menu = Menu::kNone;
+      if (CheckCollisionPointRec(mouse, menu_button_rect(Menu::kFile))) {
+        clicked_menu = Menu::kFile;
+      } else if (CheckCollisionPointRec(mouse, menu_button_rect(Menu::kEdit))) {
+        clicked_menu = Menu::kEdit;
+      }
+
+      if (clicked_menu != Menu::kNone) {
         ui_click = true;
-        if (CheckCollisionPointRec(mouse, save_item)) {
-          std::string error;
-          if (draft.save(path, error)) {
-            message = "saved " + path;
-#ifdef ANCHOR_EDITOR_WEB
-            const std::string download_name =
-                draft.name().empty() ? "map.json" : draft.name() + ".json";
-            EM_ASM(
-                {
-                  if (window.anchorDownload)
-                    window.anchorDownload(UTF8ToString($0), UTF8ToString($1));
-                },
-                path.c_str(), download_name.c_str());
-#endif
-          } else {
-            message = "error: " + error;
+        open_menu = open_menu == clicked_menu ? Menu::kNone : clicked_menu;
+      } else if (open_menu != Menu::kNone) {
+        ui_click = true;
+        const Menu menu = open_menu;
+        open_menu = Menu::kNone;
+
+        int item = -1;
+        for (int index = 0; index < menu_item_count(menu); ++index) {
+          if (CheckCollisionPointRec(mouse, menu_item_rect(menu, index))) {
+            item = index;
+            break;
           }
-          message_until = GetTime() + 2.0;
-        } else if (CheckCollisionPointRec(mouse, validate_item)) {
-          const std::optional<std::string> reason = draft.validation_error();
-          message = reason ? "cannot load: " + *reason : "map can be loaded";
-          message_until = GetTime() + 4.0;
-#ifdef ANCHOR_EDITOR_WEB
-        } else if (CheckCollisionPointRec(mouse, simulate_item)) {
-          std::string error;
-          if (draft.save(path, error)) {
-            EM_ASM(
-                {
-                  if (window.anchorSimulate)
-                    window.anchorSimulate(UTF8ToString($0));
-                },
-                path.c_str());
-          } else {
-            message = "error: " + error;
-            message_until = GetTime() + 2.0;
-          }
-#endif
-        } else if (CheckCollisionPointRec(mouse, quit_item)) {
-          quit();
         }
-        menu_open = false;
-      } else if (CheckCollisionPointRec(mouse, file_button_rect())) {
-        menu_open = true;
-        ui_click = true;
+
+        if (menu == Menu::kFile) {
+          if (item == kSaveItem) {
+            std::string error;
+            if (draft.save(path, error)) {
+              message = "saved " + path;
+#ifdef ANCHOR_EDITOR_WEB
+              const std::string download_name =
+                  draft.name().empty() ? "map.json" : draft.name() + ".json";
+              EM_ASM(
+                  {
+                    if (window.anchorDownload)
+                      window.anchorDownload(UTF8ToString($0), UTF8ToString($1));
+                  },
+                  path.c_str(), download_name.c_str());
+#endif
+            } else {
+              message = "error: " + error;
+            }
+            message_until = GetTime() + 2.0;
+          } else if (item == kValidateItem) {
+            const std::optional<std::string> reason = draft.validation_error();
+            message = reason ? "cannot load: " + *reason : "map can be loaded";
+            message_until = GetTime() + 4.0;
+#ifdef ANCHOR_EDITOR_WEB
+          } else if (item == kSimulateItem) {
+            std::string error;
+            if (draft.save(path, error)) {
+              EM_ASM(
+                  {
+                    if (window.anchorSimulate)
+                      window.anchorSimulate(UTF8ToString($0));
+                  },
+                  path.c_str());
+            } else {
+              message = "error: " + error;
+              message_until = GetTime() + 2.0;
+            }
+#endif
+          } else if (item == kQuitItem) {
+            quit();
+          }
+        } else if (menu == Menu::kEdit && item == kGenerateItem) {
+          generate_wfc(draft, generation_seed++);
+          message = "generated; place Start and Target";
+          message_until = GetTime() + 4.0;
+        }
       } else if (CheckCollisionPointRec(mouse, palette_rect())) {
         ui_click = true;
         for (int index = 0; index < kToolCount; ++index) {
@@ -518,9 +547,9 @@ int run(TerrainDraft& draft, const std::string& path) {
       }
     }
 
-    if (menu_open && IsKeyPressed(KEY_ESCAPE)) {
-      menu_open = false;
-    } else if (!menu_open && IsKeyPressed(KEY_ESCAPE)) {
+    if (open_menu != Menu::kNone && IsKeyPressed(KEY_ESCAPE)) {
+      open_menu = Menu::kNone;
+    } else if (IsKeyPressed(KEY_ESCAPE)) {
       quit();
     }
 
@@ -534,7 +563,7 @@ int run(TerrainDraft& draft, const std::string& path) {
       selected = 3;
     }
 
-    if (!menu_open) {
+    if (open_menu == Menu::kNone) {
       if (left_pressed && over_grid && !ui_click) {
         stroking = true;
         last_painted = {-1, -1};
@@ -546,7 +575,7 @@ int run(TerrainDraft& draft, const std::string& path) {
                    kTools[selected].value);
       }
     }
-    if (IsMouseButtonUp(MOUSE_BUTTON_LEFT) || menu_open) {
+    if (IsMouseButtonUp(MOUSE_BUTTON_LEFT) || open_menu != Menu::kNone) {
       stroking = false;
       last_painted = {-1, -1};
     }
@@ -559,7 +588,7 @@ int run(TerrainDraft& draft, const std::string& path) {
     ClearBackground(kBackground);
     draw_grid(draft, layout, hover_x, hover_y);
     draw_palette(selected, font);
-    draw_menu(menu_open, hovered_item, font);
+    draw_menu(open_menu, hovered_item, font);
     draw_status(draft, path, message, hover_x, hover_y, font);
     EndDrawing();
   }

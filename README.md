@@ -32,7 +32,7 @@ Serve `build-web/` and open `anchor.html`:
 python3 -m http.server -d build-web/ 8000
 ```
 
-The home page chooses **A\*** (default), **Dijkstra**, **BFS**, or **DFS**, then **Start** loads a local JSON map into the Simulate page. **Editor** opens `editor.html`, a browser map editor with **New map** and **Open map**; **File > Save** downloads the map JSON instead of writing a path; **File > Simulate** in the editor asks for A*, Dijkstra, BFS, or DFS, saves the draft, and opens it in `anchor.html` with that algorithm. A new map gets the default download name `map-<month>-<day>-<hour>-<minute>-<second>.json`. **Quit** returns to the home page.
+The home page chooses **A\*** (default), **Dijkstra**, **BFS**, or **DFS**, then **Start** loads a local JSON map into the Simulate page. **Editor** opens `editor.html`, a browser map editor with **New map** and **Open map**; **File > Save** downloads the map JSON instead of writing a path; **File > Simulate** in the editor asks for A*, Dijkstra, BFS, or DFS, saves the draft, and opens it in `anchor.html` with that algorithm. **Edit > Generate via WFC** fills the draft with ground and walls; it clears Start and Target tiles, so place them afterward. A new map gets the default download name `map-<month>-<day>-<hour>-<minute>-<second>.json`. **Quit** returns to the home page.
 
 ## Run
 
@@ -66,77 +66,23 @@ The map editor is a separate binary:
 map, or the default `map-<month>-<day>-<hour>-<minute>-<second>.json`.
 **File > Validate** reports whether the map would load and a short reason in
 the status line. Save itself does not validate; the simulation reports invalid
-maps. The web editor's **File > Simulate** item asks for an algorithm, saves the
-draft, and hands it to `anchor.html`; the native editor has no such item.
+maps. **Edit > Generate via WFC** replaces the terrain with connected ground
+and walls; it clears the Start and Target tiles, so place them afterward. The
+web editor's **File > Simulate** item asks for an algorithm, saves the draft,
+and hands it to `anchor.html`; the native editor has no such item.
 
 The **Help** link on the web home page covers the Simulate, Playback, and
 Editor pages, their controls, and map/multi-unit rules.
 
 ## Layout
 
-```text
-.
-├── CMakeLists.txt              Build configuration
-├── README.md
-├── AI-USAGE.md                 AI interaction log for the assessment
-├── assets/
-│   ├── NotoSans-Regular.ttf    UI font for the raylib canvas (OFL 1.1)
-│   └── NotoSans-OFL.txt        Font license
-├── src/
-│   ├── main.cpp                CLI entry; loads World, polls units, prints paths
-│   ├── anchor.cpp              Startup, CLI args, map load, web hooks
-│   ├── core/                   Domain: no raylib, no CLI
-│   │   ├── world.hpp/.cpp          JSON factories, World ownership, unit polling
-│   │   ├── battle-units.hpp/.cpp   AbstractUnit, algorithm enum, factory, snapshots
-│   │   ├── grid-search-unit.hpp/.cpp  Shared grid search state and path plumbing
-│   │   ├── astar-unit.hpp/.cpp     A* search
-│   │   ├── dijkstra-unit.hpp/.cpp  Cheapest-first search
-│   │   ├── bfs-unit.hpp/.cpp       Breadth-first search
-│   │   ├── dfs-unit.hpp/.cpp       Depth-first search
-│   │   └── terrain.hpp             TerrainGrid tile data (header-only)
-│   ├── frontend/               Headless playback, no raylib
-│   │   ├── anchor-simulation.hpp/.cpp  Headless playback; owns World; pre-solves
-│   │   ├── search-simulation.hpp/.cpp  Per-tick search stepper and views
-│   │   └── anchor-playback.hpp     Playback state, fixed-step timing, HUD status
-│   ├── editor/                 Native map editor, raylib plus the draft
-│   │   ├── main.cpp                Window, palette, paint, File menu
-│   │   └── terrain-draft.hpp/.cpp  Editable draft; load/save, memento seam
-│   └── ui/                     raylib UI
-│       ├── app.hpp/.cpp            AnchorApp controller and frame loop
-│       ├── bars.hpp/.cpp           Bottom controls and status lines
-│       ├── scene.hpp/.cpp          Terrain, units, search overlays
-│       ├── sidebar.hpp/.cpp        Right panel tables, chips, hover
-│       ├── theme.hpp/.cpp          Sizes, colors, font, algorithm labels
-│       ├── view.hpp/.cpp           Screen-to-grid geometry
-│       └── window.hpp/.cpp         Raylib window lifetime
-├── notes/
-│   ├── architecture-decisions.md   Architecture and tradeoffs
-│   └── algorithms.md               Pathfinding algorithm notes
-├── web/
-│   ├── shell.html              Web home page (Start, Editor)
-│   ├── editor-shell.html       Web editor home page (New, Open)
-│   └── help.html               Web user guide (pages, controls, maps)
-└── tests/
-    ├── take_home_project.json            Original sample (invalid markers)
-    ├── take_home_project_corrected.json  Valid single-unit demo map
-    ├── multi_units_distinct.json         3 units, 3 targets
-    ├── multi_units_common.json           3 units, 1 shared target
-    ├── edge-cases-test.cpp               Domain and grid-search CTest suite
-    ├── anchor-simulation-test.cpp         Front-end simulation/playback tests
-    ├── search-simulation-test.cpp        Search stepper, snapshots, handoff tests
-    └── terrain-draft-test.cpp            Editor draft load/save round trip
-```
+The code is split into `src/core/` (domain), `src/frontend/` (headless playback
+and search), `src/ui/` (raylib UI), and `src/editor/` (map editor). Entry points
+sit in `src/`, web pages in `web/`, assets in `assets/`, and tests in `tests/`.
+`src` is the single include root.
 
-`World` owns the single `TerrainGrid`; units live in `World::units` keyed by ID.
-`World` also stores the selected `GridAlgorithm`. `GridSearchUnit` owns shared
-grid indexing, parent links, closed bookkeeping, and path reconstruction; each
-concrete unit owns its frontier and pop rule. `SearchSnapshot` gives the front
-end an algorithm-neutral view.
-Sources sit under `src/core/`, `src/frontend/`, and `src/ui/`; entry points
-and the editor live in `src/`.
-The `src` directory is the single include root, so includes read
-`core/world.hpp` or `frontend/anchor-playback.hpp`.
-`World::poll()` mediates simultaneous moves and occupancy conflicts.
+See [notes/repository-layout.md](notes/repository-layout.md) for the file map
+and component responsibilities.
 
 ## Unit-Tests
 
@@ -144,11 +90,11 @@ The tests are four C++ executables plus CLI checks registered with CTest:
 `anchor-boat-tests` covers domain and grid-search edge cases,
 `anchor-simulation-tests` covers the front-end simulation and playback,
 `anchor-search-simulation-tests` covers per-algorithm snapshots, reset, and
-handoff, and `terrain-draft-tests` covers the editor draft load/save round
-trip. CLI tests run `anchor-boat` with every algorithm token, then check
-that both executables reject an invalid token. The C++ tests generate temporary
-map fixtures at runtime, so no extra large JSON files are committed. Run them
-from the build directory after building:
+handoff, and `terrain-draft-tests` covers the editor draft round trip and
+generated terrain. CLI tests run `anchor-boat` with every algorithm token,
+then check that both executables reject an invalid token. The C++ tests
+generate temporary map fixtures at runtime, so no extra large JSON files are
+committed. Run them from the build directory after building:
 
 ```sh
 cd build

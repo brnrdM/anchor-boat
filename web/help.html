@@ -222,34 +222,14 @@
       page is where the search itself is the subject.
     </p>
 
-    <h2>Editor page</h2>
+    <h2 id="editor-page">Editor</h2>
     <p>
-      <strong>New map</strong> starts an empty 32x32 grid;
-      <strong>Open map</strong> loads a local JSON file. The toolbar paints
-      ground, walls, unit starts, and targets; the number keys <code>0</code>
-      to <code>3</code> select the same tools. Dragging paints a line of
-      tiles.
-    </p>
-    <p>
-      The grid fits the window once and does not scroll or zoom. The status
-      line shows the hovered tile, the start and target counts, and the last
-      save result. <strong>File &gt; Save</strong> writes the map and downloads
-      it as <code>&lt;map name&gt;.json</code>; a new map defaults to
-      <code>map-&lt;month&gt;-&lt;day&gt;-&lt;hour&gt;-&lt;minute&gt;-&lt;second&gt;.json</code>.
-      <strong>File &gt; Validate</strong> checks whether the map would load and
-      shows the first reason it would not. <strong>File &gt; Simulate</strong> asks for A*, Dijkstra, BFS, or DFS,
-      then saves the draft and opens it on the Simulate page with that algorithm.
-      <strong>File &gt; Quit</strong>
-      reloads the editor home page. The editor does not validate the map, so a
-      painted map still has to satisfy the rules in
-      <a href="#maps">Maps and multiple units</a> before the simulation
-      loads it. Each start tile is one unit; targets pair with starts in
-      row-major order.
-    </p>
-    <p>
-      Native equivalent: <code>./build/anchor-boat-editor &lt;map&gt;</code> or
-      <code>./build/anchor-boat-editor --new 32 [--output &lt;map&gt;]</code>
-      (default output <code>map-&lt;month&gt;-&lt;day&gt;-&lt;hour&gt;-&lt;minute&gt;-&lt;second&gt;.json</code>).
+      Choose <strong>Editor</strong> on the home page, then <strong>New map</strong>
+      (32x32) or <strong>Open map</strong>. Paint ground, walls, starts, and
+      targets; <strong>Edit &gt; Generate via WFC</strong> fills the terrain and
+      clears the markers. <strong>File</strong> saves the JSON, validates it, or
+      opens it for simulation. The editor does not enforce map rules; see
+      <a href="#maps">Maps and multiple units</a>.
     </p>
 
     <h2 id="maps">Maps and multiple units</h2>
