@@ -136,6 +136,7 @@
       <input id="file" type="file" accept=".json,application/json" hidden>
     </div>
     <div id="game"><canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas></div>
+    <input id="load-file" type="file" accept=".json,application/json" hidden>
     <div id="prompt" hidden>
       <div class="dialog">
         <h2>Algorithm</h2>
@@ -164,11 +165,19 @@
         var game = document.getElementById('game');
         var error = document.getElementById('error');
         var input = document.getElementById('file');
+        var loadInput = document.getElementById('load-file');
         var newButton = document.getElementById('new');
         var openButton = document.getElementById('open');
         var ready = false;
         var running = false;
         var pending = null;
+        var pendingLoad = null;
+        try {
+          pendingLoad = sessionStorage.getItem('anchorEditorMap');
+          sessionStorage.removeItem('anchorEditorMap');
+        } catch (e) {
+          pendingLoad = null;
+        }
 
         function showHome(message) {
           game.style.display = 'none';
@@ -207,8 +216,9 @@
           ready = true;
           newButton.disabled = false;
           openButton.disabled = false;
-          if (pending !== null) {
-            var text = pending;
+          var text = pendingLoad !== null ? pendingLoad : pending;
+          if (text !== null) {
+            pendingLoad = null;
             pending = null;
             openMap(text);
           }
@@ -223,6 +233,11 @@
         window.anchorEditorError = function (message) {
           running = false;
           showHome('Could not open map: ' + message);
+        };
+
+        window.anchorLoad = function () {
+          loadInput.value = '';
+          loadInput.click();
         };
 
         window.anchorDownload = function (path, name) {
@@ -300,6 +315,20 @@
             } else {
               pending = text;
             }
+          });
+        });
+
+        loadInput.addEventListener('change', function () {
+          var file = loadInput.files && loadInput.files[0];
+          if (!file) return;
+          file.text().then(function (text) {
+            try {
+              sessionStorage.setItem('anchorEditorMap', text);
+            } catch (e) {
+              window.alert('Could not load the map.');
+              return;
+            }
+            window.location.reload();
           });
         });
       })();

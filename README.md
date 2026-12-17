@@ -32,7 +32,7 @@ Serve `build-web/` and open `anchor.html`:
 python3 -m http.server -d build-web/ 8000
 ```
 
-The home page chooses **A\*** (default), **Dijkstra**, **BFS**, or **DFS**, then **Start** loads a local JSON map into the Simulate page. **Editor** opens `editor.html`, a browser map editor with **New map** and **Open map**; **File > Save** downloads the map JSON instead of writing a path; **File > Simulate** in the editor asks for A*, Dijkstra, BFS, or DFS, saves the draft, and opens it in `anchor.html` with that algorithm. **Edit > Generate via WFC** fills the draft with ground and walls; it clears Start and Target tiles, so place them afterward. A new map gets the default download name `map-<month>-<day>-<hour>-<minute>-<second>.json`. **Quit** returns to the home page.
+The home page chooses **A\*** (default), **Dijkstra**, **BFS**, or **DFS**, then **Start** loads a local JSON map into the Simulate page. **Editor** opens `editor.html`, a browser map editor with **New map** and **Open map**; **File > Load** reloads the editor with a local JSON map; **File > Save** downloads the map JSON instead of writing a path; **File > Simulate** in the editor asks for A*, Dijkstra, BFS, or DFS, saves the draft, and opens it in `anchor.html` with that algorithm. **Edit > Generate via WFC** opens a dialog for adjusting pattern weights; **Generate** fills the draft with ground and walls; it clears Start and Target tiles, so place them afterward. A new map gets the default download name `map-<month>-<day>-<hour>-<minute>-<second>.json`. **Quit** returns to the home page.
 
 ## Run
 

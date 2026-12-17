@@ -41,13 +41,16 @@ constexpr int kEditMenuWidth = 200;
 
 enum class Menu { kNone, kFile, kEdit };
 
+#ifdef ANCHOR_EDITOR_WEB
+constexpr int kLoadItem = 0;
+constexpr int kSaveItem = 1;
+constexpr int kValidateItem = 2;
+constexpr int kSimulateItem = 3;
+constexpr int kQuitItem = 4;
+constexpr int kFileMenuItemCount = 5;
+#else
 constexpr int kSaveItem = 0;
 constexpr int kValidateItem = 1;
-#ifdef ANCHOR_EDITOR_WEB
-constexpr int kSimulateItem = 2;
-constexpr int kQuitItem = 3;
-constexpr int kFileMenuItemCount = 4;
-#else
 constexpr int kQuitItem = 2;
 constexpr int kFileMenuItemCount = 3;
 #endif
@@ -298,8 +301,10 @@ void draw_menu(Menu open_menu, int hovered_item, const Font& font) {
   DrawRectangleLinesEx(dropdown, 1.0f, kChromeBorder);
 
   const char* file_labels[] = {
-      "Save",
-      "Validate",
+#ifdef ANCHOR_EDITOR_WEB
+      "Load",
+#endif
+      "Save",     "Validate",
 #ifdef ANCHOR_EDITOR_WEB
       "Simulate",
 #endif
@@ -504,7 +509,16 @@ int run(TerrainDraft& draft, const std::string& path) {
         }
 
         if (menu == Menu::kFile) {
+#ifdef ANCHOR_EDITOR_WEB
+          if (item == kLoadItem) {
+            EM_ASM({
+              if (window.anchorLoad)
+                window.anchorLoad();
+            });
+          } else if (item == kSaveItem) {
+#else
           if (item == kSaveItem) {
+#endif
             std::string error;
             if (draft.save(path, error)) {
               message = "saved " + path;
