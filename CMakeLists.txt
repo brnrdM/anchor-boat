@@ -46,7 +46,7 @@ target_link_libraries(anchor PRIVATE raylib nlohmann_json::nlohmann_json)
 
 # Web build: emcmake cmake -S . -B build-web && cmake --build build-web
 if (EMSCRIPTEN)
-  set_target_properties(anchor PROPERTIES SUFFIX ".html")
+  set_target_properties(anchor PROPERTIES SUFFIX ".html" OUTPUT_NAME "index")
   target_compile_definitions(anchor PRIVATE
     ANCHOR_WEB_MAP="/map.json"
     ANCHOR_FONT_PATH="/font.ttf")

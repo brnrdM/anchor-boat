@@ -1,0 +1,45 @@
+name: Web build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: 7.0.5
+
+      - name: Build WebAssembly
+        run: |
+          emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web --parallel
+
+      - name: Stage Pages files
+        run: |
+          mkdir -p public
+          cp build-web/index.{html,js,wasm,data} \
+             build-web/editor.{html,js,wasm,data} \
+             build-web/help.html public/
+          test -s public/index.wasm
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

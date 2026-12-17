@@ -132,7 +132,7 @@
         <button id="open" type="button" disabled>Open map</button>
       </div>
       <p id="error"></p>
-      <p id="help"><a href="help.html">Help</a> &middot; <a href="anchor.html">Simulation</a></p>
+      <p id="help"><a href="help.html">Help</a> &middot; <a href="index.html">Simulation</a></p>
       <input id="file" type="file" accept=".json,application/json" hidden>
     </div>
     <div id="game"><canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas></div>
@@ -276,7 +276,7 @@
               showHome('Could not pass the map to the simulation.');
               return;
             }
-            window.location.href = 'anchor.html';
+            window.location.href = 'index.html';
           });
         });
         document.getElementById('cancel').addEventListener('click', function () {
