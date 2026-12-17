@@ -1,11 +1,13 @@
 #include "battle-units.hpp"
 
+#include <cstddef>
 #include <utility>
 
 #include "core/astar-unit.hpp"
 #include "core/bfs-unit.hpp"
 #include "core/dfs-unit.hpp"
 #include "core/dijkstra-unit.hpp"
+#include "core/terrain.hpp"
 
 AbstractUnit::AbstractUnit(int pos_x, int pos_y, int target_x, int target_y)
     : pos_x(pos_x), pos_y(pos_y), target_x(target_x), target_y(target_y) {}
@@ -52,4 +54,38 @@ std::unique_ptr<AbstractUnit> BattleUnitFactory::createUnit(
   }
   error_msg << "unknown grid algorithm";
   return nullptr;
+}
+
+bool BattleUnitFactory::createUnits(TerrainGrid* terrain, UnitMap& units,
+                                    GridAlgorithm algorithm,
+                                    std::stringstream& error_msg) {
+  if (terrain == nullptr) {
+    error_msg << "cannot create units without terrain";
+    return false;
+  }
+
+  const auto& starts = terrain->starts();
+  const auto& targets = terrain->targets();
+  if (starts.empty() || targets.empty()) {
+    error_msg << "terrain has no start or target tiles";
+    return false;
+  }
+  if (targets.size() != 1 && targets.size() != starts.size()) {
+    error_msg << "map needs one common target or one target per unit";
+    return false;
+  }
+
+  for (std::size_t i = 0; i < starts.size(); ++i) {
+    const std::pair<int, int>& target =
+        targets.size() == 1 ? targets.front() : targets[i];
+    std::unique_ptr<AbstractUnit> unit = BattleUnitFactory::createUnit(
+        algorithm, starts[i].first, starts[i].second, target.first,
+        target.second, error_msg);
+    if (unit == nullptr) {
+      return false;
+    }
+    const int id = static_cast<int>(i) + 1;
+    units.insert_or_assign(id, std::move(unit));
+  }
+  return true;
 }

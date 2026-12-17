@@ -27,8 +27,9 @@ class SearchSimulation {
   bool search_complete() const;
 
   /**
-   * @brief Finish any remaining searches and hand off the world for playback.
-   * @return The owned world; this simulation must not be used afterwards.
+   * @brief Hand off the world for playback.
+   * @return The owned world; playback finishes any remaining searches, and
+   *         this simulation must not be used afterwards.
    */
   std::unique_ptr<World> release_world();
 

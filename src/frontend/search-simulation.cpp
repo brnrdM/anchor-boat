@@ -62,17 +62,6 @@ std::size_t SearchSimulation::failed() const {
 }
 
 std::unique_ptr<World> SearchSimulation::release_world() {
-  if (world_ != nullptr) {
-    TerrainGrid* terrain = world_->terrain();
-    while (!search_complete()) {
-      for (auto& [id, unit] : world_->units) {
-        if (unit->state() == AbstractUnit::State::Ready ||
-            unit->state() == AbstractUnit::State::Searching) {
-          unit->step_algorithm(*terrain);
-        }
-      }
-    }
-  }
   return std::move(world_);
 }
 
@@ -106,6 +95,7 @@ void SearchSimulation::reset_views() {
 }
 
 void SearchSimulation::refresh_views() {
+  // ponytail: full snapshot copy per tick; append incrementally if maps grow
   for (const auto& [id, unit] : world_->units) {
     views_[id] = unit->snapshot();
   }

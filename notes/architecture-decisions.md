@@ -16,7 +16,7 @@ World owns the `TerrainGrid` pointer and destroys it in its destructor. `Abstrac
 
 Units live in `UnitMap`, a `std::map<int, std::unique_ptr<AbstractUnit>>`, keyed by IDs that start at 1. The selected algorithm varies per world, so virtual dispatch and one heap allocation per unit are justified. The map also gives a stable iteration order for collision checks and output.
 
-The factories return raw pointers and use `nullptr` for failure. This follows the requested no-exception API. It means callers must respect the documented ownership. `unique_ptr` would remove that burden, but it would change the factory interface.
+The terrain and world factories return raw pointers and use `nullptr` for failure. This follows the requested no-exception API. It means callers must respect the documented ownership. `BattleUnitFactory::createUnit` returns a `unique_ptr` because the owning `UnitMap` stores units that way.
 
 ## Construction and errors
 

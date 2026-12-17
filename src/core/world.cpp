@@ -100,40 +100,6 @@ TerrainGrid* TerrainGridFactory::createTerrain(const std::string& file_name,
                          std::move(starts), std::move(targets));
 }
 
-bool BattleUnitFactory::createUnits(TerrainGrid* terrain, UnitMap& units,
-                                    GridAlgorithm algorithm,
-                                    std::stringstream& error_msg) {
-  if (terrain == nullptr) {
-    error_msg << "cannot create units without terrain";
-    return false;
-  }
-
-  const auto& starts = terrain->starts();
-  const auto& targets = terrain->targets();
-  if (starts.empty() || targets.empty()) {
-    error_msg << "terrain has no start or target tiles";
-    return false;
-  }
-  if (targets.size() != 1 && targets.size() != starts.size()) {
-    error_msg << "map needs one common target or one target per unit";
-    return false;
-  }
-
-  for (std::size_t i = 0; i < starts.size(); ++i) {
-    const std::pair<int, int>& target =
-        targets.size() == 1 ? targets.front() : targets[i];
-    std::unique_ptr<AbstractUnit> unit = BattleUnitFactory::createUnit(
-        algorithm, starts[i].first, starts[i].second, target.first,
-        target.second, error_msg);
-    if (unit == nullptr) {
-      return false;
-    }
-    const int id = static_cast<int>(i) + 1;
-    units.insert_or_assign(id, std::move(unit));
-  }
-  return true;
-}
-
 World::World(const std::string& file_name, std::stringstream& error_msg)
     : World(file_name, GridAlgorithm::AStar, error_msg) {}
 

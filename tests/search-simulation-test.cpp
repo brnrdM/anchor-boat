@@ -23,8 +23,8 @@
  *  - Filtered open list has g/h/f and never contains closed tiles
  *  - A solved unit holds the shortest path in history and leaves the search
  *  - A map with no path fails the search
- *  - Handoff finishes remaining searches; solved units animate, no-path units stay
- *  - Handoff at tick 0 solves paths before playback
+ *  - Playback finishes remaining searches; solved units animate, no-path units stay
+ *  - Playback solves paths at tick 0
  *  - Handoff with no path: playback is complete immediately
  *  - Reset clears ticks, lists, and unit state
  */
@@ -262,7 +262,7 @@ void test_selective_handoff() {
   std::unique_ptr<World> handed = simulation.release_world();
   CHECK(handed != nullptr);
   CHECK(handed->units.at(1)->state() == AbstractUnit::State::Moving);
-  CHECK(handed->units.at(2)->state() == AbstractUnit::State::Moving);
+  CHECK(handed->units.at(2)->state() == AbstractUnit::State::Searching);
 
   AnchorSimulation playback(std::move(handed));
   CHECK(!playback.complete());
@@ -290,7 +290,7 @@ void test_handoff_at_start() {
 
   std::unique_ptr<World> handed = simulation.release_world();
   CHECK(handed != nullptr);
-  CHECK(handed->units.at(1)->state() == AbstractUnit::State::Moving);
+  CHECK(handed->units.at(1)->state() == AbstractUnit::State::Ready);
 
   AnchorSimulation playback(std::move(handed));
   CHECK(!playback.complete());
@@ -465,7 +465,7 @@ void test_handoff_for_each_algorithm() {
     if (!handed) {
       continue;
     }
-    CHECK(handed->units.at(1)->state() == AbstractUnit::State::Moving);
+    CHECK(handed->units.at(1)->state() == AbstractUnit::State::Ready);
 
     AnchorSimulation playback(std::move(handed));
     std::size_t guard = 0;
@@ -507,7 +507,7 @@ void test_failed_handoff_for_each_algorithm() {
     if (!handed) {
       continue;
     }
-    CHECK(handed->units.at(1)->state() == AbstractUnit::State::Failed);
+    CHECK(handed->units.at(1)->state() == AbstractUnit::State::Ready);
     const std::pair<int, int> start = handed->units.at(1)->position();
     AnchorSimulation playback(std::move(handed));
     CHECK(playback.complete());

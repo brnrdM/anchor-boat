@@ -223,10 +223,12 @@ void AnchorApp::draw_simulate() const {
   const ui::PanelLayout layout = ui::panel_layout(world.units.size());
   const std::pair<int, int> hovered =
       ui::hovered_search_tile(search, layout, open_scroll_, closed_scroll_);
-  ui::draw_search_overlay(search, selected_, view, hovered);
+  const auto selected_unit = world.units.find(selected_);
+  if (selected_unit != world.units.end()) {
+    ui::draw_search_overlay(search, selected_, view, hovered);
+  }
   ui::draw_units(world, view);
 
-  const auto selected_unit = world.units.find(selected_);
   if (selected_unit != world.units.end()) {
     const std::pair<int, int> position = selected_unit->second->position();
     DrawCircleLinesV(ui::tile_center(view, position.first, position.second),

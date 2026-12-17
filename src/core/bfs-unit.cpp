@@ -1,6 +1,7 @@
 #include "core/bfs-unit.hpp"
 
 #include <array>
+#include <cstddef>
 
 #include "core/terrain.hpp"
 

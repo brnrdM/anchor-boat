@@ -1,6 +1,7 @@
 #include "core/astar-unit.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdlib>
 
 #include "core/terrain.hpp"
