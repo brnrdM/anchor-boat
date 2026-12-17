@@ -32,7 +32,7 @@ Serve `build-web/` and open `anchor.html`:
 python3 -m http.server -d build-web/ 8000
 ```
 
-It opens a home page: choose **A\*** (default), **Dijkstra**, **BFS**, or **DFS**, then **Start** loads a local JSON map into the Simulate page. **Editor** is disabled for now. **Quit** returns to the home page.
+The home page chooses **A\*** (default), **Dijkstra**, **BFS**, or **DFS**, then **Start** loads a local JSON map into the Simulate page. **Editor** opens `editor.html`, a browser map editor with **New map** and **Open map**; **File > Save** downloads the map JSON instead of writing a path; **File > Simulate** in the editor asks for A*, Dijkstra, BFS, or DFS, saves the draft, and opens it in `anchor.html` with that algorithm. A new map gets the default download name `map-<month>-<day>-<hour>-<minute>-<second>.json`. **Quit** returns to the home page.
 
 ## Run
 
@@ -55,8 +55,22 @@ The raylib front end runs the same maps:
 ./build/anchor --json tests/take_home_project_corrected.json --algorithm dijkstra
 ```
 
-The **Help** link on the web home page covers the Simulate and Playback pages,
-their controls, and map/multi-unit rules.
+The map editor is a separate binary:
+
+```sh
+./build/anchor-boat-editor tests/multi_units_distinct.json
+./build/anchor-boat-editor --new 32
+```
+
+**File > Save** overwrites the loaded path, the `--output` path for a new
+map, or the default `map-<month>-<day>-<hour>-<minute>-<second>.json`.
+**File > Validate** reports whether the map would load and a short reason in
+the status line. Save itself does not validate; the simulation reports invalid
+maps. The web editor's **File > Simulate** item asks for an algorithm, saves the
+draft, and hands it to `anchor.html`; the native editor has no such item.
+
+The **Help** link on the web home page covers the Simulate, Playback, and
+Editor pages, their controls, and map/multi-unit rules.
 
 ## Layout
 
@@ -84,6 +98,9 @@ their controls, and map/multi-unit rules.
 │   │   ├── anchor-simulation.hpp/.cpp  Headless playback; owns World; pre-solves
 │   │   ├── search-simulation.hpp/.cpp  Per-tick search stepper and views
 │   │   └── anchor-playback.hpp     Playback state, fixed-step timing, HUD status
+│   ├── editor/                 Native map editor, raylib plus the draft
+│   │   ├── main.cpp                Window, palette, paint, File menu
+│   │   └── terrain-draft.hpp/.cpp  Editable draft; load/save, memento seam
 │   └── ui/                     raylib UI
 │       ├── app.hpp/.cpp            AnchorApp controller and frame loop
 │       ├── bars.hpp/.cpp           Bottom controls and status lines
@@ -96,7 +113,8 @@ their controls, and map/multi-unit rules.
 │   ├── architecture-decisions.md   Architecture and tradeoffs
 │   └── algorithms.md               Pathfinding algorithm notes
 ├── web/
-│   ├── shell.html              Web home page (Start, Editor stub)
+│   ├── shell.html              Web home page (Start, Editor)
+│   ├── editor-shell.html       Web editor home page (New, Open)
 │   └── help.html               Web user guide (pages, controls, maps)
 └── tests/
     ├── take_home_project.json            Original sample (invalid markers)
@@ -105,7 +123,8 @@ their controls, and map/multi-unit rules.
     ├── multi_units_common.json           3 units, 1 shared target
     ├── edge-cases-test.cpp               Domain and grid-search CTest suite
     ├── anchor-simulation-test.cpp         Front-end simulation/playback tests
-    └── search-simulation-test.cpp        Search stepper, snapshots, handoff tests
+    ├── search-simulation-test.cpp        Search stepper, snapshots, handoff tests
+    └── terrain-draft-test.cpp            Editor draft load/save round trip
 ```
 
 `World` owns the single `TerrainGrid`; units live in `World::units` keyed by ID.
@@ -113,18 +132,20 @@ their controls, and map/multi-unit rules.
 grid indexing, parent links, closed bookkeeping, and path reconstruction; each
 concrete unit owns its frontier and pop rule. `SearchSnapshot` gives the front
 end an algorithm-neutral view.
-Sources sit under `src/core/` and `src/frontend/`; entry points stay in `src/`.
+Sources sit under `src/core/`, `src/frontend/`, and `src/ui/`; entry points
+and the editor live in `src/`.
 The `src` directory is the single include root, so includes read
 `core/world.hpp` or `frontend/anchor-playback.hpp`.
 `World::poll()` mediates simultaneous moves and occupancy conflicts.
 
 ## Unit-Tests
 
-The tests are three C++ executables plus CLI checks registered with CTest:
+The tests are four C++ executables plus CLI checks registered with CTest:
 `anchor-boat-tests` covers domain and grid-search edge cases,
-`anchor-simulation-tests` covers the front-end simulation and playback, and
+`anchor-simulation-tests` covers the front-end simulation and playback,
 `anchor-search-simulation-tests` covers per-algorithm snapshots, reset, and
-handoff. CLI tests run `anchor-boat` with every algorithm token, then check
+handoff, and `terrain-draft-tests` covers the editor draft load/save round
+trip. CLI tests run `anchor-boat` with every algorithm token, then check
 that both executables reject an invalid token. The C++ tests generate temporary
 map fixtures at runtime, so no extra large JSON files are committed. Run them
 from the build directory after building:

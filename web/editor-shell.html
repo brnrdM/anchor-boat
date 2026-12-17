@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>anchor editor</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0e1014;
+        color: #e6e8ee;
+        font-family: system-ui, sans-serif;
+      }
+      #home {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background: #0e1014;
+        z-index: 2;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 40px;
+        letter-spacing: 0.08em;
+      }
+      .actions {
+        display: flex;
+        gap: 16px;
+      }
+      button {
+        min-width: 160px;
+        padding: 16px 24px;
+        font: inherit;
+        font-size: 20px;
+        color: inherit;
+        background: #2c3038;
+        border: 1px solid #5a5f6c;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      button:hover:enabled {
+        background: #3a3f49;
+        border-color: #ffffff;
+      }
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+      #error {
+        min-height: 1.4em;
+        margin: 0;
+        color: #e05a46;
+      }
+      #help {
+        position: fixed;
+        right: 24px;
+        bottom: 20px;
+        margin: 0;
+        font-size: 15px;
+      }
+      #help a {
+        color: #8ab4f8;
+        text-decoration: none;
+      }
+      #help a:hover {
+        text-decoration: underline;
+      }
+      #game {
+        display: none;
+        height: 100%;
+        align-items: center;
+        justify-content: center;
+        overflow: auto;
+      }
+      canvas {
+        background: #000000;
+        outline: none;
+      }
+      #prompt {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(14, 16, 20, 0.8);
+        z-index: 3;
+      }
+      #prompt[hidden] {
+        display: none;
+      }
+      #prompt .dialog {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        padding: 24px;
+        background: #1b1e24;
+        border: 1px solid #5a5f6c;
+        border-radius: 8px;
+      }
+      #prompt h2 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 500;
+      }
+      #prompt .choices {
+        display: flex;
+        gap: 10px;
+      }
+      #prompt button {
+        min-width: 0;
+        padding: 10px 16px;
+        font-size: 16px;
+      }
+      #prompt #cancel {
+        color: #c9cdd6;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="home">
+      <h1>anchor editor</h1>
+      <p>Paint walls, unit starts, and targets. Then simulate.</p>
+      <div class="actions">
+        <button id="new" type="button" disabled>New map</button>
+        <button id="open" type="button" disabled>Open map</button>
+      </div>
+      <p id="error"></p>
+      <p id="help"><a href="help.html">Help</a> &middot; <a href="anchor.html">Simulation</a></p>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </div>
+    <div id="game"><canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas></div>
+    <div id="prompt" hidden>
+      <div class="dialog">
+        <h2>Algorithm</h2>
+        <div class="choices">
+          <button type="button" data-algorithm="astar">A*</button>
+          <button type="button" data-algorithm="dijkstra">Dijkstra</button>
+          <button type="button" data-algorithm="bfs">BFS</button>
+          <button type="button" data-algorithm="dfs">DFS</button>
+        </div>
+        <button id="cancel" type="button">Cancel</button>
+      </div>
+    </div>
+    <script>
+      var Module = {
+        canvas: document.getElementById('canvas'),
+        noInitialRun: true,
+        onRuntimeInitialized: function () {
+          if (window.anchorReady) window.anchorReady();
+        },
+      };
+    </script>
+    {{{ SCRIPT }}}
+    <script>
+      (function () {
+        var home = document.getElementById('home');
+        var game = document.getElementById('game');
+        var error = document.getElementById('error');
+        var input = document.getElementById('file');
+        var newButton = document.getElementById('new');
+        var openButton = document.getElementById('open');
+        var ready = false;
+        var running = false;
+        var pending = null;
+
+        function showHome(message) {
+          game.style.display = 'none';
+          home.style.display = 'flex';
+          if (typeof message === 'string' && message) {
+            error.textContent = message;
+          }
+        }
+
+        function launch(args) {
+          if (running) return;
+          if (!Module.callMain || !Module.FS) {
+            error.textContent = 'The editor is not ready. Reload the page.';
+            return;
+          }
+          error.textContent = '';
+          home.style.display = 'none';
+          game.style.display = 'flex';
+          running = true;
+          try {
+            Module.callMain(args);
+          } catch (e) {
+            if (running) {
+              showHome('Could not start the editor.');
+            }
+            running = false;
+          }
+        }
+
+        function openMap(text) {
+          Module.FS.writeFile('/map.json', text);
+          launch(['/map.json']);
+        }
+
+        window.anchorReady = function () {
+          ready = true;
+          newButton.disabled = false;
+          openButton.disabled = false;
+          if (pending !== null) {
+            var text = pending;
+            pending = null;
+            openMap(text);
+          }
+        };
+
+        window.anchorStarted = function () {
+          error.textContent = '';
+          home.style.display = 'none';
+          game.style.display = 'flex';
+        };
+
+        window.anchorEditorError = function (message) {
+          running = false;
+          showHome('Could not open map: ' + message);
+        };
+
+        window.anchorDownload = function (path, name) {
+          var text = Module.FS.readFile(path, { encoding: 'utf8' });
+          var url = URL.createObjectURL(new Blob([text], {
+            type: 'application/json',
+          }));
+          var link = document.createElement('a');
+          link.href = url;
+          link.download = name;
+          link.click();
+          setTimeout(function () {
+            URL.revokeObjectURL(url);
+          }, 0);
+        };
+
+        window.anchorSimulate = function (path) {
+          var text = Module.FS.readFile(path, { encoding: 'utf8' });
+          try {
+            sessionStorage.setItem('anchorMap', text);
+          } catch (e) {
+            showHome('Could not pass the map to the simulation.');
+            return;
+          }
+          document.getElementById('prompt').hidden = false;
+        };
+
+        var prompt = document.getElementById('prompt');
+        prompt.querySelectorAll('[data-algorithm]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            try {
+              sessionStorage.setItem('anchorAlgorithm',
+                                    button.dataset.algorithm);
+            } catch (e) {
+              prompt.hidden = true;
+              showHome('Could not pass the map to the simulation.');
+              return;
+            }
+            window.location.href = 'anchor.html';
+          });
+        });
+        document.getElementById('cancel').addEventListener('click', function () {
+          try {
+            sessionStorage.removeItem('anchorMap');
+          } catch (e) {}
+          prompt.hidden = true;
+        });
+
+        function timestampName() {
+          function pad(value) {
+            return (value < 10 ? '0' : '') + value;
+          }
+          var now = new Date();
+          return 'map-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) +
+              '-' + pad(now.getHours()) + '-' + pad(now.getMinutes()) + '-' +
+              pad(now.getSeconds());
+        }
+
+        newButton.addEventListener('click', function () {
+          var name = timestampName() + '.json';
+          launch(['--new', '32', '--output', '/' + name]);
+        });
+
+        openButton.addEventListener('click', function () {
+          input.value = '';
+          input.click();
+        });
+
+        input.addEventListener('change', function () {
+          var file = input.files && input.files[0];
+          if (!file) return;
+          file.text().then(function (text) {
+            if (ready) {
+              openMap(text);
+            } else {
+              pending = text;
+            }
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

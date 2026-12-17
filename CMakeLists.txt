@@ -64,6 +64,29 @@ if (EMSCRIPTEN)
   target_link_options(anchor-web-runtime INTERFACE
     -sEXPORTED_RUNTIME_METHODS=ccall,callMain,FS)
   target_link_libraries(anchor PRIVATE anchor-web-runtime)
+
+  add_executable(anchor-editor src/editor/main.cpp
+                              src/editor/terrain-draft.cpp
+                              src/ui/theme.cpp)
+  target_include_directories(anchor-editor PRIVATE src)
+  target_compile_definitions(anchor-editor PRIVATE
+    ANCHOR_EDITOR_WEB
+    ANCHOR_FONT_PATH="/font.ttf")
+  target_link_libraries(anchor-editor PRIVATE raylib
+    nlohmann_json::nlohmann_json anchor-web-runtime)
+  set_target_properties(anchor-editor PROPERTIES
+    SUFFIX ".html"
+    OUTPUT_NAME "editor")
+  target_link_options(anchor-editor PRIVATE
+    -sASYNCIFY
+    -sFORCE_FILESYSTEM=1
+    --preload-file
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/NotoSans-Regular.ttf@font.ttf"
+    --shell-file
+    "${CMAKE_CURRENT_SOURCE_DIR}/web/editor-shell.html")
+  set_property(TARGET anchor-editor APPEND PROPERTY LINK_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/web/editor-shell.html"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/NotoSans-Regular.ttf")
   add_custom_target(anchor-help ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       "${CMAKE_CURRENT_SOURCE_DIR}/web/help.html"
@@ -106,6 +129,25 @@ else()
     nlohmann_json::nlohmann_json)
   add_test(NAME anchor-search-simulation
            COMMAND anchor-search-simulation-tests)
+
+  add_executable(terrain-draft-tests tests/terrain-draft-test.cpp
+                                  src/editor/terrain-draft.cpp
+                                  ${ANCHOR_BOAT_CORE})
+  target_include_directories(terrain-draft-tests PRIVATE src)
+  target_compile_definitions(terrain-draft-tests PRIVATE
+    ANCHOR_BOAT_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
+  target_link_libraries(terrain-draft-tests PRIVATE
+    nlohmann_json::nlohmann_json)
+  add_test(NAME terrain-draft COMMAND terrain-draft-tests)
+
+  add_executable(anchor-boat-editor src/editor/main.cpp
+                                  src/editor/terrain-draft.cpp
+                                  src/ui/theme.cpp)
+  target_include_directories(anchor-boat-editor PRIVATE src)
+  target_compile_definitions(anchor-boat-editor PRIVATE
+    ANCHOR_FONT_PATH="assets/NotoSans-Regular.ttf")
+  target_link_libraries(anchor-boat-editor PRIVATE raylib
+    nlohmann_json::nlohmann_json)
 
   set(ANCHOR_CLI_TEST_MAP
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/take_home_project_corrected.json")
